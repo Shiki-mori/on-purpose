@@ -82,6 +82,8 @@ OP.COPY = {
   purposeAskTitle: "本次使用的目的是什么",
   interruptTitle: "现在在做什么",
   interruptWait: "秒后可以选择",
+  revealChoices: "展开选项",
+  hideChoices: "收起选项",
   firstIntervalLabel: "首次打断间隔（分钟）",
   againIntervalLabel: "再次打断间隔（分钟）",
   viewLogs: "查看日志",

@@ -14,7 +14,8 @@ var view = {
   note: "",
   commitError: "",
   addError: "",
-  skipError: ""
+  skipError: "",
+  expanded: false
 };
 
 function readName(raw) {
@@ -239,6 +240,20 @@ function dialogStyle() {
     "  background: var(--op-bg);",
     "}",
     ".pin-list:empty { display: none; }",
+    ".choices {",
+    "  display: flex;",
+    "  flex-direction: column;",
+    "  min-height: 0;",
+    "  flex: 0 1 auto;",
+    "  margin-top: 12px;",
+    "}",
+    ".choices[hidden] { display: none; }",
+    ".reveal {",
+    "  display: block;",
+    "  flex-shrink: 0;",
+    "  width: 100%;",
+    "  padding: 8px 12px;",
+    "}",
     ".pin-list:not(:empty):has(+ ul:not(:empty)) { padding-bottom: 8px; }",
     "h1 {",
     "  margin: 0 0 16px;",
@@ -413,6 +428,45 @@ function showError(node, message) {
   node.textContent = message;
 }
 
+function syncReveal(expanded) {
+  if (!shadow) {
+    return;
+  }
+  var toggle = shadow.querySelector("[data-op-action='reveal']");
+  var choices = shadow.querySelector("[data-op-choices]");
+  if (!toggle || !choices) {
+    return;
+  }
+  toggle.textContent = expanded ? OP.COPY.hideChoices : OP.COPY.revealChoices;
+  toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+  choices.hidden = !expanded;
+}
+
+function revealToggle(choicesId, onToggle) {
+  var toggle = element("button", "reveal", OP.COPY.revealChoices);
+  toggle.type = "button";
+  toggle.setAttribute("data-op-action", "reveal");
+  toggle.setAttribute("aria-controls", choicesId);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", function () {
+    var expanded = onToggle();
+    syncReveal(expanded);
+    var first = expanded
+      ? shadow.querySelector("[data-op-choices] button:not(:disabled):not([data-closes-tab]), [data-op-choices] input")
+      : null;
+    (first || toggle).focus();
+  });
+  return toggle;
+}
+
+function choicesBox(choicesId) {
+  var box = element("div", "choices");
+  box.id = choicesId;
+  box.setAttribute("data-op-choices", "1");
+  box.hidden = true;
+  return box;
+}
+
 function renderPurposeItems(list, purposes, draft, selected) {
   purposes.forEach(function (purpose) {
     var item = element("li");
@@ -490,6 +544,7 @@ function renderList() {
   restList.replaceChildren();
   renderPurposeItems(pinList, groups.pinned, draft, selected);
   renderPurposeItems(restList, OP.sortPurposes(groups.rest), draft, selected);
+  syncReveal(view.expanded);
 }
 
 function commitPurpose(purposeId) {
@@ -533,6 +588,7 @@ function mountHost() {
   }
   var overlay = element("div", "overlay");
   overlay.setAttribute("data-op-layer", "purpose");
+  view.expanded = false;
   var dialog = element("div", "dialog");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
@@ -540,10 +596,15 @@ function mountHost() {
   title.id = "op-purpose-title";
   dialog.setAttribute("aria-labelledby", title.id);
   dialog.appendChild(title);
+  dialog.appendChild(revealToggle("op-purpose-choices", function () {
+    view.expanded = !view.expanded;
+    return view.expanded;
+  }));
+  var choices = choicesBox("op-purpose-choices");
   var scroller = element("div", "choice-scroll");
   scroller.appendChild(element("ul", "pin-list purposes-pin"));
   scroller.appendChild(element("ul", "purposes-rest"));
-  dialog.appendChild(scroller);
+  choices.appendChild(scroller);
 
   var form = element("form", "add");
   var label = element("label", "add-label", "添加目的");
@@ -573,7 +634,8 @@ function mountHost() {
     view.addError = "";
     showError(addError, "");
   });
-  dialog.appendChild(form);
+  choices.appendChild(form);
+  dialog.appendChild(choices);
 
   var skip = element("button", "skip", OP.COPY.skip);
   skip.type = "button";
@@ -605,7 +667,7 @@ function mountHost() {
     }
     var nodes = overlay.querySelectorAll("button, input, textarea");
     var usable = Array.prototype.filter.call(nodes, function (node) {
-      return !node.disabled;
+      return !node.disabled && !node.closest("[hidden]");
     });
     if (!usable.length) {
       return;
@@ -701,6 +763,7 @@ function closeInquiry() {
   view.commitError = "";
   view.addError = "";
   view.skipError = "";
+  view.expanded = false;
   var notify = OP.onPurposeInquiryClosed;
   OP.onPurposeInquiryClosed = null;
   if (typeof notify === "function") {
@@ -710,6 +773,13 @@ function closeInquiry() {
 
 function focusFirst() {
   if (!shadow) {
+    return;
+  }
+  if (!view.expanded) {
+    var toggle = shadow.querySelector("[data-op-action='reveal']");
+    if (toggle) {
+      toggle.focus();
+    }
     return;
   }
   var choice = shadow.querySelector(".choice");
@@ -764,7 +834,8 @@ var interruptView = {
   note: "",
   error: "",
   contrast: null,
-  readyAt: 0
+  readyAt: 0,
+  expanded: false
 };
 var resumePlayback = null;
 var redisplayTimer = null;
@@ -959,6 +1030,7 @@ function renderInterrupt() {
   renderInterruptItems(pinList, groups.pinned, draft, selected);
   renderInterruptItems(restList, groups.rest, draft, selected);
   renderWaitHint();
+  syncReveal(interruptView.expanded);
   showError(shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
 }
 
@@ -1045,6 +1117,7 @@ function mountInterrupt() {
   }
   var overlay = element("div", "overlay");
   overlay.setAttribute("data-op-layer", "interrupt");
+  interruptView.expanded = false;
   var dialog = element("div", "dialog");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
@@ -1059,6 +1132,16 @@ function mountInterrupt() {
   head.appendChild(title);
   head.appendChild(dismiss);
   dialog.appendChild(head);
+  var waitHint = element("p", "wait-hint");
+  waitHint.setAttribute("data-op-wait", "1");
+  waitHint.setAttribute("aria-live", "polite");
+  waitHint.hidden = true;
+  dialog.appendChild(waitHint);
+  dialog.appendChild(revealToggle("op-interrupt-choices", function () {
+    interruptView.expanded = !interruptView.expanded;
+    return interruptView.expanded;
+  }));
+  var choices = choicesBox("op-interrupt-choices");
   if (interruptView.contrast && interruptView.contrast.name) {
     var contrast = element("div", "contrast");
     contrast.setAttribute("data-op-contrast", "1");
@@ -1067,17 +1150,13 @@ function mountInterrupt() {
     if (interruptView.contrast.note) {
       contrast.appendChild(element("p", "contrast-note", interruptView.contrast.note));
     }
-    dialog.appendChild(contrast);
+    choices.appendChild(contrast);
   }
-  var waitHint = element("p", "wait-hint");
-  waitHint.setAttribute("data-op-wait", "1");
-  waitHint.setAttribute("aria-live", "polite");
-  waitHint.hidden = true;
-  dialog.appendChild(waitHint);
   var scroller = element("div", "choice-scroll");
   scroller.appendChild(element("ul", "pin-list options-pin"));
   scroller.appendChild(element("ul", "options-rest"));
-  dialog.appendChild(scroller);
+  choices.appendChild(scroller);
+  dialog.appendChild(choices);
   var error = element("p", "error");
   error.hidden = true;
   error.setAttribute("data-op-error", "interrupt");

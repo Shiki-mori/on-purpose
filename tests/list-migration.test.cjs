@@ -174,9 +174,10 @@ test("娱乐始终在新增目的之后，重名项按 order，改名后恢复�
 
 test("询问渲染保留三个置顶项，娱乐末尾规则不影响打断列表", () => {
   const context = load();
+  context.document = { addEventListener() {} };
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../extension/src/content/ui.js"), "utf8"), context);
   const lists = {};
-  context.shadow = { querySelector: selector => ({ selector, replaceChildren() {} }) };
+  context.shadow = { querySelector: selector => ({ selector, replaceChildren() {}, setAttribute() {} }) };
   context.renderPurposeItems = (list, items) => { lists[list.selector] = plain(items); };
   context.view.purposes = plain(context.OP.createInitialLocalState().purposes);
   context.view.purposes.push({ id: "late", name: "后来新增", order: 100 });
