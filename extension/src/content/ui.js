@@ -596,6 +596,7 @@ function mountHost() {
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   var title = element("h1", "", OP.COPY.purposeAskTitle);
+  title.lang = "ja";
   title.id = "op-purpose-title";
   dialog.setAttribute("aria-labelledby", title.id);
   dialog.appendChild(title);
@@ -1185,6 +1186,7 @@ function mountInterrupt() {
   dialog.setAttribute("aria-modal", "true");
   var head = element("div", "dialog-head");
   var title = element("h1", "", OP.COPY.interruptTitle);
+  title.lang = "ja";
   title.id = "op-interrupt-title";
   dialog.setAttribute("aria-labelledby", title.id);
   var dismiss = element("button", "dismiss", OP.COPY.dismiss);
