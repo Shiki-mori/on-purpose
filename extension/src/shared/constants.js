@@ -15,6 +15,7 @@ OP.DEFAULT_INTERVAL_MINUTES = 3;
 OP.PRESET_SNOOZE_MINUTES = [10, 30];
 OP.DEFAULT_SNOOZE_INPUT_MINUTES = 10;
 OP.REDISPLAY_MS = 5000;
+OP.INTERRUPT_WAIT_MS = 10000;
 OP.ENTERTAINMENT_CLOSE_PROBABILITY = 0.6;
 OP.DRAG_THRESHOLD_PX = 4;
 OP.BUTTON_MARGIN_PX = 24;
@@ -90,6 +91,7 @@ OP.COPY = {
   closeTab: "关闭当前标签页",
   purposeAskTitle: "本次使用的目的是什么",
   interruptTitle: "现在在做什么",
+  interruptWait: "秒后可以选择",
   firstIntervalLabel: "首次打断间隔（分钟）",
   againIntervalLabel: "再次打断间隔（分钟）",
   viewLogs: "查看日志",

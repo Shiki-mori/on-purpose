@@ -320,6 +320,11 @@ function dialogStyle() {
     "  color: var(--op-text);",
     "  border-color: var(--op-line);",
     "}",
+    ".wait-hint {",
+    "  margin: 0 0 8px;",
+    "  color: var(--op-muted);",
+    "  font-size: 12px;",
+    "}",
     ".error {",
     "  margin: 8px 0 0;",
     "  color: var(--op-accent);",
@@ -758,10 +763,12 @@ var interruptView = {
   selectedId: null,
   note: "",
   error: "",
-  contrast: null
+  contrast: null,
+  readyAt: 0
 };
 var resumePlayback = null;
 var redisplayTimer = null;
+var waitTimer = null;
 var interruptMounting = false;
 
 function sortedOptions(options) {
@@ -802,7 +809,59 @@ function pauseForInterrupt() {
   }
 }
 
+function interruptWaiting() {
+  return Date.now() < interruptView.readyAt;
+}
+
+function stopWaitTimer() {
+  if (waitTimer) {
+    window.clearInterval(waitTimer);
+    waitTimer = null;
+  }
+}
+
+function tickWait() {
+  if (!OP.isInterruptOpen()) {
+    stopWaitTimer();
+    return;
+  }
+  if (interruptWaiting()) {
+    renderWaitHint();
+    return;
+  }
+  stopWaitTimer();
+  renderInterrupt();
+}
+
+function startWait() {
+  stopWaitTimer();
+  interruptView.readyAt = Date.now() + OP.INTERRUPT_WAIT_MS;
+  waitTimer = window.setInterval(tickWait, 1000);
+}
+
+function renderWaitHint() {
+  var hint = shadow && shadow.querySelector("[data-op-wait]");
+  if (!hint) {
+    return;
+  }
+  var left = Math.ceil((interruptView.readyAt - Date.now()) / 1000);
+  if (left > 0) {
+    hint.textContent = left + " " + OP.COPY.interruptWait;
+    hint.hidden = false;
+  } else {
+    hint.textContent = "";
+    hint.hidden = true;
+  }
+}
+
+document.addEventListener("visibilitychange", function () {
+  if (waitTimer && document.visibilityState === "visible") {
+    tickWait();
+  }
+});
+
 function closeInterrupt() {
+  stopWaitTimer();
   if (keepOnTop) {
     keepOnTop.disconnect();
     keepOnTop = null;
@@ -834,8 +893,9 @@ function renderInterruptItems(list, options, draft, selected) {
     }
     var pressed = option.id === selected;
     choice.setAttribute("aria-pressed", pressed ? "true" : "false");
+    choice.disabled = interruptWaiting();
     choice.addEventListener("click", function () {
-      if (busy || interruptView.selectedId === option.id) {
+      if (busy || interruptWaiting() || interruptView.selectedId === option.id) {
         return;
       }
       busy = true;
@@ -898,6 +958,7 @@ function renderInterrupt() {
   restList.replaceChildren();
   renderInterruptItems(pinList, groups.pinned, draft, selected);
   renderInterruptItems(restList, groups.rest, draft, selected);
+  renderWaitHint();
   showError(shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
 }
 
@@ -1008,6 +1069,11 @@ function mountInterrupt() {
     }
     dialog.appendChild(contrast);
   }
+  var waitHint = element("p", "wait-hint");
+  waitHint.setAttribute("data-op-wait", "1");
+  waitHint.setAttribute("aria-live", "polite");
+  waitHint.hidden = true;
+  dialog.appendChild(waitHint);
   var scroller = element("div", "choice-scroll");
   scroller.appendChild(element("ul", "pin-list options-pin"));
   scroller.appendChild(element("ul", "options-rest"));
@@ -1024,6 +1090,7 @@ function mountInterrupt() {
     });
   });
   watchHost();
+  startWait();
   renderInterrupt();
 }
 
