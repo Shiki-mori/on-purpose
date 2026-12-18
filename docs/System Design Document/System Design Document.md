@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 文档状态 | 已确认 |
-| 版本 | 0.14 |
+| 版本 | 0.15 |
 | 日期 | 2026-12-18 |
 | 依据 | [需求说明书](<../Requirements Specification/Requirements Specification.md>) 0.10、[background-完善.md](../background.md/background-完善.md) 第 6 节 |
 
@@ -26,6 +26,7 @@
 | 0.12 | 2026-10-28 | 每日定时禁用：结构版本 7 增加设置，服务工作线程维护声明式导航重定向规则、边界及巡检闹钟，到点切换现有标签页，新增无原地址的本地提示页。 |
 | 0.13 | 2026-12-18 | 时长打断窗口每次挂载记下可选时刻（`Date.now()` 加 `OP.INTERRUPT_WAIT_MS` 即 10000 毫秒），之前禁用非关闭类选项并显示剩余秒数，由内容脚本的界面定时器刷新。不新增消息，不改存储与共用计时。 |
 | 0.14 | 2026-12-18 | 定时禁用删除开关。弹出页只提交时段，`OP.blockScheduleState` 一律按开启计算，后台保存时写 `enabled: true`。字段保留以免迁移，结构版本不变。 |
+| 0.15 | 2026-12-18 | 时段固定为 `OP.DEFAULT_BLOCK_SCHEDULE` 即 00:05–08:00。弹出页删除定时禁用设置；删除 `block-settings-set` 消息及其后台处理，`popup-get` 不再返回 blockSchedule。`OP.blockScheduleState` 不读存储，存储字段保留、结构版本不变。 |
 
 ## 1. 运行形态
 
@@ -124,7 +125,7 @@ extension/
 | `interruptOptions` | 打断选项数组。每项有 `id`、`name`、`order`、`locked`、`closesTab` |
 | `settings.firstIntervalMinutes` | 首次打断间隔，初始 `3` |
 | `settings.againIntervalMinutes` | 再次打断间隔，初始 `3` |
-| `settings.blockSchedule` | `{ enabled: true, start: "02:00", end: "07:00" }`，每天北京时间的禁用设置。`enabled` 仅为兼容保留，读取时一律按开启处理 |
+| `settings.blockSchedule` | 旧版写入的禁用设置，仅为兼容保留，不再读取。实际时段固定为 `OP.DEFAULT_BLOCK_SCHEDULE`（00:05–08:00） |
 | `snooze.until` | 暂时关闭的截止时间，毫秒时间戳。未启用时为 `null` |
 | `snoozeButton.xRatio` / `yRatio` | 按钮在视口中的相对位置，`0` 到 `1`。尚未拖动时为 `null`，界面用右下角默认位置 |
 | `records` | 只追加的记录数组 |
@@ -500,14 +501,14 @@ extension/
 
 ## 14. 每日定时禁用
 
-- 设置在弹出页最上方，只有两个 `type="time"` 输入和保存按钮，提交 `block-settings-set`，不提供开关；复用 constants、time、popup 经典脚本。后台校验严格 HH:mm 及起止不同，并把 `enabled` 写为 `true`。只修改 `settings.blockSchedule`，不影响间隔等字段。默认 02:00–07:00。`OP.blockScheduleState` 不看存储里的 `enabled`，始终按开启计算，旧数据里的 `false` 无需迁移即失效。
+- 没有设置界面。时段固定为 `OP.DEFAULT_BLOCK_SCHEDULE`（`{ enabled: true, start: "00:05", end: "08:00" }`），`OP.blockScheduleState` 忽略传入的存储值，始终按该常量计算；旧数据里的 `settings.blockSchedule` 无需迁移即失效。修改时段只能改常量并重新加载扩展。
 - `time.js` 以 `Date.now()` 与 UTC+8 计算当前分钟、跨午夜区间及下一次边界，不受电脑时区影响。左闭右开，不支持相同起止。
 - 服务工作线程仍按 constants、time、storage、bilibili、index、runtime 顺序加载。具体禁用处理放在 runtime，复用同一串行队列。站点模块定义声明式导航条件，普通标签页仍通过 `OP.findSite` 识别，不增加其他域名权限。
 - `declarativeNetRequestWithHostAccess` 结合原有 B 站 host 权限，管理一个固定 id 的动态规则；只匹配 HTTPS B 站顶层 `main_frame`，固定重定向到 `/src/blocked/blocked.html`。此 HTML 在 B 站范围声明为 web accessible，不在 URL、规则或存储中带原地址。每次核对读取真实规则，只有发生差异才更新；禁用外删除该规则。
-- 保存成功、工作线程启动、`runtime.onStartup`、`onInstalled`、相关 `tabs.onUpdated`、标签页激活、窗口聚焦、`block-boundary`、`block-check` 触发核对。`block-boundary` 定在下个起止点，`block-check` 每分钟核对，两者始终保留。Chrome 闹钟延迟及唤醒时以当前时间为准。
+- 工作线程启动、`runtime.onStartup`、`onInstalled`、相关 `tabs.onUpdated`、标签页激活、窗口聚焦、`block-boundary`、`block-check` 触发核对。`block-boundary` 定在下个起止点，`block-check` 每分钟核对，两者始终保留。Chrome 闹钟延迟及唤醒时以当前时间为准。
 - 禁用生效时清空 session 和共用计时闹钟，然后查询匹配标签页；更新前用 `tabs.get` 重新确认当前或待导航地址仍匹配，再 `tabs.update` 到无参数的本地提示页。已关闭或已经离开 B 站的页跳过，其他页失败不妨碍继续处理。既有的暂时关闭截止时间和历史记录保留。页面被切换后停止原页面播放。
 - 内容脚本消息在执行原处理器之前经后台串行检查：禁用中重新应用规则、切换标签页并拒绝原操作，不新增记录，不开始轮次；计时和暂时关闭闹钟也先检查禁用。`content-ready` 回复 `blocked: true` 时内容脚本不画既有界面。
 - 提示页通过 constants、blocked.js 经典脚本加载，只发送 `block-get` 读取时段和当前状态，不能读写 storage。加载、聚焦、重新可见及后台 `block-changed` 通知时刷新。显示「当前时段禁止访问哔哩哔哩」或「当前可以访问哔哩哔哩」，以及每日北京时间时段；不保存地址、不提供返回入口、不自动导航。页面采用共享深色主题。
 - 保存先写 local，再同步规则、闹钟和标签页；写入失败返回普通保存错误。应用失败返回 `saved: true`、已保存设置及专用错误，弹出页保留真实保存值并允许重试。后续核对重试，启动核对失败在后台记录不含用户数据的错误。提示页查询失败时显示错误，不凭空显示允许访问。
 
-新增消息：`block-settings-set`（弹出页 → 后台，提交完整设置）、`block-get`（提示页 → 后台，核对并取当前状态）、`block-changed`（后台 → 扩展页，刷新状态）。弹出页 `popup-get` 的 settings 增加 blockSchedule。新增文件为 `src/blocked/blocked.html`、`blocked.css`、`blocked.js`；不接入日志统计。
+新增消息：`block-get`（提示页 → 后台，核对并取当前状态）、`block-changed`（后台 → 扩展页，刷新状态）。（0.15 删除了 `block-settings-set`，`popup-get` 不再返回 blockSchedule。）新增文件为 `src/blocked/blocked.html`、`blocked.css`、`blocked.js`；不接入日志统计。

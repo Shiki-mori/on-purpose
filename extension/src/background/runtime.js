@@ -629,8 +629,7 @@ function saveOptions(next) {
 function settingsFrom(local) {
   return {
     firstIntervalMinutes: local.settings.firstIntervalMinutes,
-    againIntervalMinutes: local.settings.againIntervalMinutes,
-    blockSchedule: OP.blockScheduleState(local.settings.blockSchedule).schedule
+    againIntervalMinutes: local.settings.againIntervalMinutes
   };
 }
 
@@ -756,29 +755,6 @@ OP.handleBlockGet = function () {
       return { ok: true, block: state };
     });
   }).catch(function () { return fail(OP.COPY.blockLoadFailed); });
-};
-
-OP.handleBlockSettingsSet = function (message) {
-  return enqueue(function () {
-    var raw = message && message.blockSchedule;
-    var check = OP.validateBlockSchedule(raw && typeof raw === "object" ? Object.assign({}, raw, { enabled: true }) : raw);
-    if (!check.ok) {
-      return fail(check.error);
-    }
-    return OP.ensureLocalState().then(function (local) {
-      var next = cloneState(local);
-      next.settings.blockSchedule = check.schedule;
-      return OP.writeLocal(next).then(function () {
-        return applyBlockSchedule(next).then(function () {
-          notifyBlockChanged();
-          return { ok: true, blockSchedule: check.schedule };
-        }).catch(function () {
-          notifyBlockChanged();
-          return { ok: false, saved: true, blockSchedule: check.schedule, error: OP.COPY.blockApplyFailed };
-        });
-      });
-    });
-  }).catch(function () { return fail(); });
 };
 
 function guardBlockedContent(sender) {
@@ -1472,12 +1448,6 @@ OP.reconcileSnooze = function () {
 };
 
 var handlers = {};
-handlers[OP.MESSAGE.blockSettingsSet] = function (message, sender) {
-  if (!sender || sender.url !== chrome.runtime.getURL("src/popup/popup.html")) {
-    return Promise.resolve(fail());
-  }
-  return OP.handleBlockSettingsSet(message);
-};
 handlers[OP.MESSAGE.blockGet] = function () {
   return OP.handleBlockGet();
 };

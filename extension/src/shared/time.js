@@ -47,9 +47,9 @@ OP.validateBlockSchedule = function (value) {
   return { ok: true, schedule: { enabled: value.enabled, start: value.start, end: value.end } };
 };
 
+// 时段固定为 OP.DEFAULT_BLOCK_SCHEDULE，忽略存储里旧版保存的设置。
 OP.blockScheduleState = function (schedule, now) {
-  var checked = OP.validateBlockSchedule(schedule);
-  var value = checked.ok ? checked.schedule : OP.DEFAULT_BLOCK_SCHEDULE;
+  var value = OP.DEFAULT_BLOCK_SCHEDULE;
   var stamp = typeof now === "number" ? now : Date.now();
   var offset = 8 * 60 * 60 * 1000;
   var dayMs = 24 * 60 * 60 * 1000;
@@ -65,7 +65,6 @@ OP.blockScheduleState = function (schedule, now) {
     var at = dayStart + point * 60000;
     return at > stamp ? at : at + dayMs;
   }));
-  // 定时禁用没有开关：旧数据里的 enabled 不论真假都按开启处理。
   return {
     schedule: { enabled: true, start: value.start, end: value.end },
     active: inside,
