@@ -15,8 +15,10 @@ var view = {
   commitError: "",
   addError: "",
   skipError: "",
-  expanded: false
+  expanded: false,
+  skipReadyAt: 0
 };
+var skipTimer = null;
 
 function readName(raw) {
   if (typeof raw !== "string") {
@@ -327,6 +329,7 @@ function dialogStyle() {
     ".add-row { display: flex; gap: 8px; }",
     ".add-row input { flex: 1; min-width: 0; }",
     ".add-row button { flex-shrink: 0; margin-top: 0; }",
+    ".skip-wait { margin: 8px 0 0; }",
     ".skip {",
     "  display: block;",
     "  width: 100%;",
@@ -641,10 +644,15 @@ function mountHost() {
   skip.type = "button";
   skip.setAttribute("data-op-action", "skip");
   skip.addEventListener("click", skipPurpose);
+  var skipWait = element("p", "wait-hint skip-wait");
+  skipWait.setAttribute("data-op-skip-wait", "1");
+  skipWait.setAttribute("aria-live", "polite");
+  skipWait.hidden = true;
   var skipError = element("p", "error");
   skipError.hidden = true;
   skipError.setAttribute("data-op-error", "skip");
   dialog.appendChild(skip);
+  dialog.appendChild(skipWait);
   dialog.appendChild(skipError);
   overlay.appendChild(dialog);
   shadow.appendChild(overlay);
@@ -729,8 +737,54 @@ function addPurpose() {
   });
 }
 
+function skipWaiting() {
+  return Date.now() < view.skipReadyAt;
+}
+
+function stopSkipTimer() {
+  if (skipTimer) {
+    window.clearInterval(skipTimer);
+    skipTimer = null;
+  }
+}
+
+function renderSkipWait() {
+  var skip = shadow && shadow.querySelector("[data-op-action='skip']");
+  var hint = shadow && shadow.querySelector("[data-op-skip-wait]");
+  if (!skip || !hint) {
+    return;
+  }
+  var left = Math.ceil((view.skipReadyAt - Date.now()) / 1000);
+  skip.disabled = left > 0;
+  if (left > 0) {
+    hint.textContent = left + " " + OP.COPY.skipWait;
+    hint.hidden = false;
+  } else {
+    hint.textContent = "";
+    hint.hidden = true;
+  }
+}
+
+function tickSkipWait() {
+  if (!OP.isPurposeInquiryOpen()) {
+    stopSkipTimer();
+    return;
+  }
+  renderSkipWait();
+  if (!skipWaiting()) {
+    stopSkipTimer();
+  }
+}
+
+function startSkipWait() {
+  stopSkipTimer();
+  view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS;
+  skipTimer = window.setInterval(tickSkipWait, 1000);
+  renderSkipWait();
+}
+
 function skipPurpose() {
-  if (busy) {
+  if (busy || skipWaiting()) {
     return;
   }
   busy = true;
@@ -746,6 +800,7 @@ function skipPurpose() {
 }
 
 function closeInquiry() {
+  stopSkipTimer();
   if (keepOnTop) {
     keepOnTop.disconnect();
     keepOnTop = null;
@@ -798,6 +853,7 @@ OP.showPurposeInquiry = function (purposes) {
   return exitFullscreen().then(function () {
     if (!shadow || !shadow.querySelector("#op-purpose-title")) {
       mountHost();
+      startSkipWait();
       renderList();
       focusFirst();
       return;
@@ -926,8 +982,14 @@ function renderWaitHint() {
 }
 
 document.addEventListener("visibilitychange", function () {
-  if (waitTimer && document.visibilityState === "visible") {
+  if (document.visibilityState !== "visible") {
+    return;
+  }
+  if (waitTimer) {
     tickWait();
+  }
+  if (skipTimer) {
+    tickSkipWait();
   }
 });
 

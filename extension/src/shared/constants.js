@@ -16,6 +16,7 @@ OP.PRESET_SNOOZE_MINUTES = [10, 30];
 OP.DEFAULT_SNOOZE_INPUT_MINUTES = 10;
 OP.REDISPLAY_MS = 5000;
 OP.INTERRUPT_WAIT_MS = 10000;
+OP.PURPOSE_SKIP_WAIT_MS = 10000;
 OP.ENTERTAINMENT_CLOSE_PROBABILITY = 0.6;
 OP.DRAG_THRESHOLD_PX = 4;
 OP.BUTTON_MARGIN_PX = 24;
@@ -82,6 +83,7 @@ OP.COPY = {
   purposeAskTitle: "本次使用的目的是什么",
   interruptTitle: "现在在做什么",
   interruptWait: "秒后可以选择",
+  skipWait: "秒后可以跳过",
   revealChoices: "展开选项",
   hideChoices: "收起选项",
   firstIntervalLabel: "首次打断间隔（分钟）",

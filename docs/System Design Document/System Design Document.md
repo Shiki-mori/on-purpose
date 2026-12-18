@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 文档状态 | 已确认 |
-| 版本 | 0.16 |
+| 版本 | 0.17 |
 | 日期 | 2026-12-19 |
 | 依据 | [需求说明书](<../Requirements Specification/Requirements Specification.md>) 0.10、[background-完善.md](../background.md/background-完善.md) 第 6 节 |
 
@@ -28,6 +28,7 @@
 | 0.14 | 2026-12-18 | 定时禁用删除开关。弹出页只提交时段，`OP.blockScheduleState` 一律按开启计算，后台保存时写 `enabled: true`。字段保留以免迁移，结构版本不变。 |
 | 0.15 | 2026-12-18 | 时段固定为 `OP.DEFAULT_BLOCK_SCHEDULE` 即 00:05–08:00。弹出页删除定时禁用设置；删除 `block-settings-set` 消息及其后台处理，`popup-get` 不再返回 blockSchedule。`OP.blockScheduleState` 不读存储，存储字段保留、结构版本不变。 |
 | 0.16 | 2026-12-19 | 目的询问和时长打断的选项区改为二级菜单。内容脚本在 `view.expanded`、`interruptView.expanded` 记展开状态，挂载新窗口时设为 false，用「展开选项」／「收起选项」按钮切换选项容器的 `hidden`。收起只隐藏不销毁，选中项和备注保留。不新增消息，不改存储与共用计时。 |
+| 0.17 | 2026-12-19 | 目的询问每次挂载记下 `view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS`（10000 毫秒），之前「跳过」为 `disabled` 并显示剩余秒数，由内容脚本界面定时器刷新。目的选项不受影响；不新增消息，不改存储与共用计时。 |
 
 ## 1. 运行形态
 
@@ -327,6 +328,8 @@ extension/
 
 选项区为二级菜单（需求 FR-1.12）。标题下方是「展开选项」按钮（`OP.COPY.revealChoices`），列表与添加框放在同一个选项容器中，默认 `hidden`；「跳过」在容器外，始终可见。点击按钮切换 `view.expanded` 并同步容器的 `hidden`、按钮文案（展开后为 `OP.COPY.hideChoices`「收起选项」）和 `aria-expanded`；展开后焦点移到第一个选项，收起时焦点留在按钮上。收起只隐藏不销毁，选中项、备注草稿和添加框内容保留。仅在新挂载窗口时把 `view.expanded` 设为 false；窗口已显示时再次显示或收到 `lists-changed` 只重新渲染，不改变展开状态。窗口内 Tab 循环只计算未被 `hidden` 祖先隐藏的控件。展开、收起都是纯界面操作，不发消息、不写存储。
 
+「跳过」的等待（需求 FR-1.13）：每次挂载询问窗口时记下 `view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS`（10000 毫秒）。之前「跳过」渲染为 `disabled`，点击处理也再次检查；按钮上方显示剩余整秒数与 `OP.COPY.skipWait`。内容脚本用 `window.setInterval` 每秒按 `skipReadyAt` 重算，到时清除定时器并恢复按钮；窗口关闭时一并清除，回到前台时按 `Date.now()` 立即校正。窗口已显示时再次显示或收到 `lists-changed` 只重新渲染，不重设 `skipReadyAt`。目的选项、备注确认、添加和展开不受影响。与打断等待相同，这是界面上的短暂等待，不属于共用计时，不用 `chrome.alarms`，也不写存储。
+
 同一标签页上目的询问和时长打断都要出现时，内容脚本只画目的询问。目的询问关闭后，若该页仍在 `interrupt.pending` 里，再画时长打断。
 
 ### 6.3 时长打断
@@ -341,7 +344,7 @@ extension/
 
 这 5 秒内若发生整页加载，新的内容脚本会看到打断仍未完成，立即显示窗口，不再等完剩余时间。
 
-每次挂载打断窗口（包括关掉后再弹和刷新后显示），内容脚本记下 `readyAt = Date.now() + OP.INTERRUPT_WAIT_MS`（10000 毫秒）。`readyAt` 之前，`closesTab` 为 false 的选项渲染为 `disabled`，点击处理也再次检查；选项列表上方显示 `OP.COPY.interruptWait` 与剩余整秒数。「关闭当前标签页」和「关掉」不受影响。内容脚本用 `window.setInterval` 每秒按 `readyAt` 重算剩余时间，到时清除定时器并重新渲染；窗口关闭时一并清除。窗口已显示时再次收到 `show-interrupt` 或 `lists-changed` 只重新渲染，不重设 `readyAt`。这是界面上的短暂等待，不属于共用计时，因而不用 `chrome.alarms`，也不写存储；后台标签页定时器被节流时，回到前台后按 `Date.now()` 立即校正。目的询问不设这段等待。
+每次挂载打断窗口（包括关掉后再弹和刷新后显示），内容脚本记下 `readyAt = Date.now() + OP.INTERRUPT_WAIT_MS`（10000 毫秒）。`readyAt` 之前，`closesTab` 为 false 的选项渲染为 `disabled`，点击处理也再次检查；选项列表上方显示 `OP.COPY.interruptWait` 与剩余整秒数。「关闭当前标签页」和「关掉」不受影响。内容脚本用 `window.setInterval` 每秒按 `readyAt` 重算剩余时间，到时清除定时器并重新渲染；窗口关闭时一并清除。窗口已显示时再次收到 `show-interrupt` 或 `lists-changed` 只重新渲染，不重设 `readyAt`。这是界面上的短暂等待，不属于共用计时，因而不用 `chrome.alarms`，也不写存储；后台标签页定时器被节流时，回到前台后按 `Date.now()` 立即校正。目的询问的目的选项不设这段等待；「跳过」的等待见第 6.2 节。
 
 选项区同样为二级菜单（需求 FR-2.16）。窗口头部（标题和「关掉」）、等待提示和「展开选项」按钮始终可见；「这次的目的」对照与全部选项（含「关闭当前标签页」）放在默认 `hidden` 的选项容器中。展开状态记在 `interruptView.expanded`，切换方式与第 6.2 节相同。每次挂载打断窗口（与重设 `readyAt` 的时机一致）都设为 false；窗口已显示时的重新渲染不改变展开状态。展开不影响 `readyAt` 和选项的 `disabled`。
 
