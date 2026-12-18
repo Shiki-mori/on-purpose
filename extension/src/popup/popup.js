@@ -7,7 +7,6 @@ var blockPending = false;
 var blockDirty = false;
 
 function renderBlockSchedule(schedule) {
-  document.getElementById("block-enabled").checked = schedule.enabled;
   document.getElementById("block-start").value = schedule.start;
   document.getElementById("block-end").value = schedule.end;
   document.getElementById("block-fields").disabled = false;
@@ -23,7 +22,7 @@ function saveBlockSchedule(event) {
   var error = document.getElementById("block-error");
   var status = document.getElementById("block-status");
   var check = OP.validateBlockSchedule({
-    enabled: document.getElementById("block-enabled").checked,
+    enabled: true,
     start: document.getElementById("block-start").value,
     end: document.getElementById("block-end").value
   });
@@ -470,7 +469,7 @@ function load() {
 
 document.getElementById("first-label").textContent = OP.COPY.firstIntervalLabel;
 [
-  ["block-heading", "blockHeading"], ["block-enable-label", "blockEnable"],
+  ["block-heading", "blockHeading"],
   ["block-start-label", "blockStart"], ["block-end-label", "blockEnd"],
   ["block-save", "blockSave"], ["block-hint", "blockTimeHint"]
 ].forEach(function (entry) {

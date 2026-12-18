@@ -61,7 +61,6 @@ OP.MESSAGE = {
 
 OP.COPY = {
   blockHeading: "定时禁用哔哩哔哩",
-  blockEnable: "启用定时禁用",
   blockStart: "开始时间",
   blockEnd: "结束时间",
   blockSave: "保存禁用设置",
@@ -72,7 +71,6 @@ OP.COPY = {
   blockApplyFailed: "设置已保存，但禁用未完全生效，请重试",
   blockTitle: "当前时段禁止访问哔哩哔哩",
   blockAllowed: "当前可以访问哔哩哔哩",
-  blockDisabled: "定时禁用已关闭",
   blockExplanation: "请在允许访问的时间自行重新打开哔哩哔哩。",
   blockLoadFailed: "未能读取禁用状态，请刷新重试",
   emptyName: "请输入名称",

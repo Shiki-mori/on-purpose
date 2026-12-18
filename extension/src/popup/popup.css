@@ -11,18 +11,6 @@ body {
   min-width: 0;
 }
 
-.block-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.block-toggle input {
-  accent-color: var(--op-accent);
-  margin: 0;
-}
-
 .block-times {
   display: flex;
   gap: 12px;

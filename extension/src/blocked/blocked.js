@@ -18,9 +18,8 @@ function refreshBlockState() {
     error.hidden = true;
     var state = response.block;
     document.getElementById("block-title").textContent = state.active ? OP.COPY.blockTitle : OP.COPY.blockAllowed;
-    document.getElementById("block-schedule").textContent = state.schedule.enabled
-      ? "每日禁用时段：" + state.schedule.start + "–" + state.schedule.end + "（北京时间 UTC+8）"
-      : OP.COPY.blockDisabled;
+    document.getElementById("block-schedule").textContent =
+      "每日禁用时段：" + state.schedule.start + "–" + state.schedule.end + "（北京时间 UTC+8）";
     document.getElementById("block-explanation").textContent = OP.COPY.blockExplanation;
   });
 }

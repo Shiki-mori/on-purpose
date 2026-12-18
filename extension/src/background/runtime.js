@@ -681,12 +681,6 @@ function syncBlockRules(state) {
 }
 
 function syncBlockAlarms(state) {
-  if (!state.schedule.enabled) {
-    return Promise.all([
-      blockApiCall(chrome.alarms, "clear", [OP.ALARM_BLOCK_BOUNDARY]),
-      blockApiCall(chrome.alarms, "clear", [OP.ALARM_BLOCK_CHECK])
-    ]);
-  }
   return blockApiCall(chrome.alarms, "get", [OP.ALARM_BLOCK_BOUNDARY]).then(function (alarm) {
     if (!alarm || Math.abs(alarm.scheduledTime - state.nextBoundary) > 1) {
       return blockApiCall(chrome.alarms, "create", [OP.ALARM_BLOCK_BOUNDARY, { when: state.nextBoundary }]);
@@ -766,7 +760,8 @@ OP.handleBlockGet = function () {
 
 OP.handleBlockSettingsSet = function (message) {
   return enqueue(function () {
-    var check = OP.validateBlockSchedule(message && message.blockSchedule);
+    var raw = message && message.blockSchedule;
+    var check = OP.validateBlockSchedule(raw && typeof raw === "object" ? Object.assign({}, raw, { enabled: true }) : raw);
     if (!check.ok) {
       return fail(check.error);
     }

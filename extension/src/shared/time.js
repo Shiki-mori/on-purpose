@@ -65,9 +65,10 @@ OP.blockScheduleState = function (schedule, now) {
     var at = dayStart + point * 60000;
     return at > stamp ? at : at + dayMs;
   }));
+  // 定时禁用没有开关：旧数据里的 enabled 不论真假都按开启处理。
   return {
-    schedule: { enabled: value.enabled, start: value.start, end: value.end },
-    active: value.enabled && inside,
-    nextBoundary: value.enabled ? nextBoundary : null
+    schedule: { enabled: true, start: value.start, end: value.end },
+    active: inside,
+    nextBoundary: nextBoundary
   };
 };
