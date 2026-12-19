@@ -15,6 +15,7 @@
 
 - 保持原生 JavaScript、HTML、CSS 与 Manifest V3，不引入打包工具或为扩展新增 `package.json`。扩展运行脚本不使用 ES Module、`import` / `export` 或 `type="module"`，共享接口挂在 `globalThis.OP`。
 - `service-worker.js` 用 `importScripts` 依次载入 constants、time、storage、bilibili、index、runtime，路径相对于 `extension/src/background/service-worker.js`。该文件注册启动、闹钟和标签页事件；具体消息、计时和关闭标签页逻辑在 `runtime.js`。
+- 修改服务工作线程或它载入的脚本（constants、time、storage、bilibili、index、runtime）时，同一变更中递增 `extension/manifest.json` 的 `version` 末位。Chrome 重启后可能继续使用缓存的旧后台脚本，而页面脚本已是新版，新消息会因无人处理而提示「没能保存」。递增版本不能代替在 `chrome://extensions` 重新加载；交付时提醒用户重新加载并刷新已打开的哔哩哔哩标签页。
 - 清单中的内容脚本顺序为 `src/shared/constants.js`、`src/sites/bilibili.js`、`src/sites/index.js`、`src/content/ui.js`、`src/content/content-script.js`。保持隔离世界、`all_frames: false`、`run_at: "document_start"`。
 - 弹出页通过普通 script 标签依次加载 constants、time、popup；日志页依次加载 constants、logs。页面和内容脚本不调用 `chrome.storage`，不载入 `storage.js`；通过消息向服务工作线程请求数据与变更。
 - 存储、闹钟及关闭标签页的操作均由服务工作线程执行。本地键为 `localState`，会话键为 `sessionState`。状态以存储为准，内存只作当次处理缓存；保留现有串行队列，避免并发读改写覆盖。
