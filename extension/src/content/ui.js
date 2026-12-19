@@ -451,6 +451,7 @@ function syncReveal(expanded) {
 
 function revealToggle(choicesId, onToggle) {
   var toggle = element("button", "reveal", OP.COPY.revealChoices);
+  toggle.lang = "ja";
   toggle.type = "button";
   toggle.setAttribute("data-op-action", "reveal");
   toggle.setAttribute("aria-controls", choicesId);
@@ -468,7 +469,8 @@ function revealToggle(choicesId, onToggle) {
 
 function primaryRow(toggle, onContinue) {
   var row = element("div", "primary-row");
-  var proceed = element("button", "continue", OP.COPY.continueChoice);
+  var proceed = element("button", "continue", OP.COPY.continueButton);
+  proceed.lang = "ja";
   proceed.type = "button";
   proceed.setAttribute("data-op-action", "continue");
   proceed.addEventListener("click", onContinue);
