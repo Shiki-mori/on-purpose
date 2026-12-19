@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 文档状态 | 已确认 |
-| 版本 | 0.20 |
+| 版本 | 0.21 |
 | 日期 | 2026-12-19 |
 | 依据 | [需求说明书](<../Requirements Specification/Requirements Specification.md>) 0.10、[background-完善.md](../background.md/background-完善.md) 第 6 节 |
 
@@ -32,6 +32,7 @@
 | 0.18 | 2026-12-19 | `OP.COPY.purposeAskTitle`、`OP.COPY.interruptTitle` 改为「はじめに」「ひとやすみ」，标题元素加 `lang="ja"`。只改文案，不改结构、消息与存储。 |
 | 0.19 | 2026-12-19 | 两个窗口的一级菜单新增「继续」（`OP.COPY.continueChoice`），与「展开选项」同处一行。新增消息 `purpose-continue`、`interrupt-continue` 和记录 `kind` 值 `continue`；打断的保存与计时流程提取为 `saveInterruptAnswer` 共用。旧记录不变，不升结构版本。 |
 | 0.20 | 2026-12-19 | `OP.COPY.revealChoices`、`hideChoices` 改为「ひらく」「たたむ」，新增按钮文案 `OP.COPY.continueButton`「つづける」，按钮加 `lang="ja"`。`OP.COPY.continueChoice`「继续」只用于记录展示。不改消息与存储。 |
+| 0.21 | 2026-12-19 | 「ひらく」和「つづける」改为上下排列，容器类名由 `.primary-row` 改为 `.primary-actions`。只改布局。 |
 
 ## 1. 运行形态
 
@@ -334,7 +335,7 @@ extension/
 
 「跳过」的等待（需求 FR-1.13）：每次挂载询问窗口时记下 `view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS`（10000 毫秒）。之前「跳过」渲染为 `disabled`，点击处理也再次检查；按钮上方显示剩余整秒数与 `OP.COPY.skipWait`。内容脚本用 `window.setInterval` 每秒按 `skipReadyAt` 重算，到时清除定时器并恢复按钮；窗口关闭时一并清除，回到前台时按 `Date.now()` 立即校正。窗口已显示时再次显示或收到 `lists-changed` 只重新渲染，不重设 `skipReadyAt`。目的选项、备注确认、添加和展开不受影响。与打断等待相同，这是界面上的短暂等待，不属于共用计时，不用 `chrome.alarms`，也不写存储。
 
-「つづける」（需求 FR-1.14）：与「ひらく」放在同一行 `.primary-row`，始终可见、不等待。点击发送 `purpose-continue`，后台校验该页仍在 `purposePending`，写入 `kind` 为 `continue`、备注为空的记录，之后与 `purpose-commit` 共用 `appendRecord`，不做关闭判定。成功后关闭窗口，失败时在窗口底部提示。
+「つづける」（需求 FR-1.14）：与「ひらく」同在 `.primary-actions` 容器中，上下排列、「ひらく」在上，始终可见、不等待。点击发送 `purpose-continue`，后台校验该页仍在 `purposePending`，写入 `kind` 为 `continue`、备注为空的记录，之后与 `purpose-commit` 共用 `appendRecord`，不做关闭判定。成功后关闭窗口，失败时在窗口底部提示。
 
 同一标签页上目的询问和时长打断都要出现时，内容脚本只画目的询问。目的询问关闭后，若该页仍在 `interrupt.pending` 里，再画时长打断。
 
@@ -354,7 +355,7 @@ extension/
 
 选项区同样为二级菜单（需求 FR-2.16）。窗口头部（标题和「关掉」）、等待提示和「ひらく」按钮始终可见；「这次的目的」对照与全部选项（含「关闭当前标签页」）放在默认 `hidden` 的选项容器中。展开状态记在 `interruptView.expanded`，切换方式与第 6.2 节相同。每次挂载打断窗口（与重设 `readyAt` 的时机一致）都设为 false；窗口已显示时的重新渲染不改变展开状态。展开不影响 `readyAt` 和选项的 `disabled`。
 
-「つづける」（需求 FR-2.17）：与「ひらく」同一行，`readyAt` 之前为 `disabled`，点击处理也再次检查。点击发送 `interrupt-continue`，后台校验该页仍在打断 pending，写入 `kind` 为 `continue`、备注为空的记录，之后与 `interrupt-commit` 共用 `saveInterruptAnswer`，不做关闭判定。
+「つづける」（需求 FR-2.17）：布局与第 6.2 节相同，排在「ひらく」下方，`readyAt` 之前为 `disabled`，点击处理也再次检查。点击发送 `interrupt-continue`，后台校验该页仍在打断 pending，写入 `kind` 为 `continue`、备注为空的记录，之后与 `interrupt-commit` 共用 `saveInterruptAnswer`，不做关闭判定。
 
 ### 6.4 暂停播放
 

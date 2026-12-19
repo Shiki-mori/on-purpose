@@ -250,14 +250,14 @@ function dialogStyle() {
     "  margin-top: 12px;",
     "}",
     ".choices[hidden] { display: none; }",
-    ".primary-row {",
+    ".primary-actions {",
     "  display: flex;",
+    "  flex-direction: column;",
     "  flex-shrink: 0;",
     "  gap: 8px;",
     "}",
     ".reveal, .continue {",
-    "  flex: 1 1 0;",
-    "  min-width: 0;",
+    "  width: 100%;",
     "  padding: 8px 12px;",
     "}",
     ".pin-list:not(:empty):has(+ ul:not(:empty)) { padding-bottom: 8px; }",
@@ -467,16 +467,16 @@ function revealToggle(choicesId, onToggle) {
   return toggle;
 }
 
-function primaryRow(toggle, onContinue) {
-  var row = element("div", "primary-row");
+function primaryActions(toggle, onContinue) {
+  var actions = element("div", "primary-actions");
   var proceed = element("button", "continue", OP.COPY.continueButton);
   proceed.lang = "ja";
   proceed.type = "button";
   proceed.setAttribute("data-op-action", "continue");
   proceed.addEventListener("click", onContinue);
-  row.appendChild(toggle);
-  row.appendChild(proceed);
-  return row;
+  actions.appendChild(toggle);
+  actions.appendChild(proceed);
+  return actions;
 }
 
 function choicesBox(choicesId) {
@@ -617,7 +617,7 @@ function mountHost() {
   title.id = "op-purpose-title";
   dialog.setAttribute("aria-labelledby", title.id);
   dialog.appendChild(title);
-  dialog.appendChild(primaryRow(revealToggle("op-purpose-choices", function () {
+  dialog.appendChild(primaryActions(revealToggle("op-purpose-choices", function () {
     view.expanded = !view.expanded;
     return view.expanded;
   }), continuePurpose));
@@ -1227,7 +1227,7 @@ function mountInterrupt() {
   waitHint.setAttribute("aria-live", "polite");
   waitHint.hidden = true;
   dialog.appendChild(waitHint);
-  dialog.appendChild(primaryRow(revealToggle("op-interrupt-choices", function () {
+  dialog.appendChild(primaryActions(revealToggle("op-interrupt-choices", function () {
     interruptView.expanded = !interruptView.expanded;
     return interruptView.expanded;
   }), continueInterrupt));
