@@ -250,10 +250,14 @@ function dialogStyle() {
     "  margin-top: 12px;",
     "}",
     ".choices[hidden] { display: none; }",
-    ".reveal {",
-    "  display: block;",
+    ".primary-row {",
+    "  display: flex;",
     "  flex-shrink: 0;",
-    "  width: 100%;",
+    "  gap: 8px;",
+    "}",
+    ".reveal, .continue {",
+    "  flex: 1 1 0;",
+    "  min-width: 0;",
     "  padding: 8px 12px;",
     "}",
     ".pin-list:not(:empty):has(+ ul:not(:empty)) { padding-bottom: 8px; }",
@@ -462,6 +466,17 @@ function revealToggle(choicesId, onToggle) {
   return toggle;
 }
 
+function primaryRow(toggle, onContinue) {
+  var row = element("div", "primary-row");
+  var proceed = element("button", "continue", OP.COPY.continueChoice);
+  proceed.type = "button";
+  proceed.setAttribute("data-op-action", "continue");
+  proceed.addEventListener("click", onContinue);
+  row.appendChild(toggle);
+  row.appendChild(proceed);
+  return row;
+}
+
 function choicesBox(choicesId) {
   var box = element("div", "choices");
   box.id = choicesId;
@@ -600,10 +615,10 @@ function mountHost() {
   title.id = "op-purpose-title";
   dialog.setAttribute("aria-labelledby", title.id);
   dialog.appendChild(title);
-  dialog.appendChild(revealToggle("op-purpose-choices", function () {
+  dialog.appendChild(primaryRow(revealToggle("op-purpose-choices", function () {
     view.expanded = !view.expanded;
     return view.expanded;
-  }));
+  }), continuePurpose));
   var choices = choicesBox("op-purpose-choices");
   var scroller = element("div", "choice-scroll");
   scroller.appendChild(element("ul", "pin-list purposes-pin"));
@@ -785,11 +800,22 @@ function startSkipWait() {
 }
 
 function skipPurpose() {
-  if (busy || skipWaiting()) {
+  if (skipWaiting()) {
+    return;
+  }
+  answerPurpose(OP.MESSAGE.purposeSkip);
+}
+
+function continuePurpose() {
+  answerPurpose(OP.MESSAGE.purposeContinue);
+}
+
+function answerPurpose(type) {
+  if (busy) {
     return;
   }
   busy = true;
-  send(OP.MESSAGE.purposeSkip).then(function (response) {
+  send(type).then(function (response) {
     busy = false;
     if (!response.ok) {
       view.skipError = response.error || OP.COPY.saveFailed;
@@ -1092,9 +1118,31 @@ function renderInterrupt() {
   restList.replaceChildren();
   renderInterruptItems(pinList, groups.pinned, draft, selected);
   renderInterruptItems(restList, groups.rest, draft, selected);
+  shadow.querySelector("[data-op-action='continue']").disabled = interruptWaiting();
   renderWaitHint();
   syncReveal(interruptView.expanded);
   showError(shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
+}
+
+function sendInterruptAnswer(type, payload) {
+  if (busy) {
+    return;
+  }
+  busy = true;
+  send(type, payload).then(function (response) {
+    busy = false;
+    if (!response.ok) {
+      interruptView.error = response.error || OP.COPY.saveFailed;
+      showError(shadow && shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
+      return;
+    }
+    if (redisplayTimer) {
+      window.clearTimeout(redisplayTimer);
+      redisplayTimer = null;
+    }
+    resumePlayback = null;
+    closeInterrupt();
+  });
 }
 
 function commitInterrupt() {
@@ -1105,45 +1153,21 @@ function commitInterrupt() {
   if (field) {
     interruptView.note = field.value;
   }
-  busy = true;
-  send(OP.MESSAGE.interruptCommit, {
+  sendInterruptAnswer(OP.MESSAGE.interruptCommit, {
     optionId: interruptView.selectedId,
     note: interruptView.note
-  }).then(function (response) {
-    busy = false;
-    if (!response.ok) {
-      interruptView.error = response.error || OP.COPY.saveFailed;
-      showError(shadow && shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
-      return;
-    }
-    if (redisplayTimer) {
-      window.clearTimeout(redisplayTimer);
-      redisplayTimer = null;
-    }
-    resumePlayback = null;
-    closeInterrupt();
   });
 }
 
-function closeCurrentTab() {
-  if (busy) {
+function continueInterrupt() {
+  if (interruptWaiting()) {
     return;
   }
-  busy = true;
-  send(OP.MESSAGE.interruptCloseTab).then(function (response) {
-    busy = false;
-    if (!response.ok) {
-      interruptView.error = response.error || OP.COPY.saveFailed;
-      showError(shadow && shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
-      return;
-    }
-    if (redisplayTimer) {
-      window.clearTimeout(redisplayTimer);
-      redisplayTimer = null;
-    }
-    resumePlayback = null;
-    closeInterrupt();
-  });
+  sendInterruptAnswer(OP.MESSAGE.interruptContinue);
+}
+
+function closeCurrentTab() {
+  sendInterruptAnswer(OP.MESSAGE.interruptCloseTab);
 }
 
 function dismissInterrupt() {
@@ -1201,10 +1225,10 @@ function mountInterrupt() {
   waitHint.setAttribute("aria-live", "polite");
   waitHint.hidden = true;
   dialog.appendChild(waitHint);
-  dialog.appendChild(revealToggle("op-interrupt-choices", function () {
+  dialog.appendChild(primaryRow(revealToggle("op-interrupt-choices", function () {
     interruptView.expanded = !interruptView.expanded;
     return interruptView.expanded;
-  }));
+  }), continueInterrupt));
   var choices = choicesBox("op-interrupt-choices");
   if (interruptView.contrast && interruptView.contrast.name) {
     var contrast = element("div", "contrast");

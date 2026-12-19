@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 文档状态 | 已确认 |
-| 版本 | 0.18 |
+| 版本 | 0.19 |
 | 日期 | 2026-12-19 |
 | 依据 | [需求说明书](<../Requirements Specification/Requirements Specification.md>) 0.10、[background-完善.md](../background.md/background-完善.md) 第 6 节 |
 
@@ -30,6 +30,7 @@
 | 0.16 | 2026-12-19 | 目的询问和时长打断的选项区改为二级菜单。内容脚本在 `view.expanded`、`interruptView.expanded` 记展开状态，挂载新窗口时设为 false，用「展开选项」／「收起选项」按钮切换选项容器的 `hidden`。收起只隐藏不销毁，选中项和备注保留。不新增消息，不改存储与共用计时。 |
 | 0.17 | 2026-12-19 | 目的询问每次挂载记下 `view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS`（10000 毫秒），之前「跳过」为 `disabled` 并显示剩余秒数，由内容脚本界面定时器刷新。目的选项不受影响；不新增消息，不改存储与共用计时。 |
 | 0.18 | 2026-12-19 | `OP.COPY.purposeAskTitle`、`OP.COPY.interruptTitle` 改为「はじめに」「ひとやすみ」，标题元素加 `lang="ja"`。只改文案，不改结构、消息与存储。 |
+| 0.19 | 2026-12-19 | 两个窗口的一级菜单新增「继续」（`OP.COPY.continueChoice`），与「展开选项」同处一行。新增消息 `purpose-continue`、`interrupt-continue` 和记录 `kind` 值 `continue`；打断的保存与计时流程提取为 `saveInterruptAnswer` 共用。旧记录不变，不升结构版本。 |
 
 ## 1. 运行形态
 
@@ -172,7 +173,7 @@ extension/
 | `id` | `crypto.randomUUID()` |
 | `at` | `Date.now()`，写入时刻 |
 | `source` | `purpose` 或 `interrupt` |
-| `kind` | `purpose`、`skip`、`option`、`close-tab` |
+| `kind` | `purpose`、`skip`、`continue`、`option`、`close-tab` |
 | `purposeId` | `kind` 为 `purpose` 时的目的 id，否则为 `null` |
 | `optionId` | `kind` 为 `option` 时的打断选项 id，否则为 `null` |
 | `optionName` | 写入当时的打断选项名称。之后改自定义选项的名字，不改旧记录 |
@@ -182,6 +183,7 @@ extension/
 
 - `kind` 为 `purpose`：目的还在列表里就显示当前名称，否则显示 `purposeSnapshots` 里的名称。
 - `kind` 为 `skip`：显示「跳过」。
+- `kind` 为 `continue`：显示「继续」。来源由 `source` 区分，频率统计按 `source` 分别计入目的或打断选项。
 - `kind` 为 `option`：显示 `optionName`。
 - `kind` 为 `close-tab`：显示「关闭当前标签页」。
 - `note` 为空则不显示备注行。
@@ -309,7 +311,7 @@ extension/
 
 ### 6.2 目的询问
 
-遮罩中的窗口标题为「はじめに」（`lang="ja"`），不显示中文问题。下面列出目的。名称为「其他」「无意识打开」「网络测试」的项按这个顺序固定在选项最上方；其余项滚动时这三类留在列表可视区域顶部。名称为「娱乐」的项始终排在整个列表末尾，不悬浮在底部。同名项之间以及其余项仍按 `order`。共享的 `OP.sortPurposes` 返回副本，将当前名称为「娱乐」的项放到末尾；内容脚本拆分置顶组后对其余目的调用此排序，弹出页也调用同一排序。改名和新增后重新按当前名称计算，不改写持久化 `order`，不影响打断选项。列表下方有一个添加框：输入名称，确认后把新目的发给服务工作线程；成功后刷新列表并可以立刻选中它。窗口不提供编辑、删除，也没有「跳过」以外的关闭方式。
+遮罩中的窗口标题为「はじめに」（`lang="ja"`），不显示中文问题。下面列出目的。名称为「其他」「无意识打开」「网络测试」的项按这个顺序固定在选项最上方；其余项滚动时这三类留在列表可视区域顶部。名称为「娱乐」的项始终排在整个列表末尾，不悬浮在底部。同名项之间以及其余项仍按 `order`。共享的 `OP.sortPurposes` 返回副本，将当前名称为「娱乐」的项放到末尾；内容脚本拆分置顶组后对其余目的调用此排序，弹出页也调用同一排序。改名和新增后重新按当前名称计算，不改写持久化 `order`，不影响打断选项。列表下方有一个添加框：输入名称，确认后把新目的发给服务工作线程；成功后刷新列表并可以立刻选中它。窗口不提供编辑、删除，也没有「继续」「跳过」以外的直接关闭方式。
 
 点击目的先发送 `purpose-select`，后台校验 `sender.tab.id` 对应的 `purposePending` 和当前目的。名称为「无意识打开」时必关，名称为「娱乐」时用 `Math.random() < OP.ENTERTAINMENT_CLOSE_PROBABILITY`（0.6）判定；其他项不抽取。命中时先写空备注的普通 purpose 记录，再 `chrome.tabs.remove(sender.tab.id)`；失败回滚该记录，保留待询问状态并回复保存失败。关闭成功后由 `tabs.onRemoved` 清理当前页的 pending、收尾计时；关闭页的目的不覆盖仍在使用中的最近一次已确认目的。
 
@@ -331,6 +333,8 @@ extension/
 
 「跳过」的等待（需求 FR-1.13）：每次挂载询问窗口时记下 `view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS`（10000 毫秒）。之前「跳过」渲染为 `disabled`，点击处理也再次检查；按钮上方显示剩余整秒数与 `OP.COPY.skipWait`。内容脚本用 `window.setInterval` 每秒按 `skipReadyAt` 重算，到时清除定时器并恢复按钮；窗口关闭时一并清除，回到前台时按 `Date.now()` 立即校正。窗口已显示时再次显示或收到 `lists-changed` 只重新渲染，不重设 `skipReadyAt`。目的选项、备注确认、添加和展开不受影响。与打断等待相同，这是界面上的短暂等待，不属于共用计时，不用 `chrome.alarms`，也不写存储。
 
+「继续」（需求 FR-1.14）：与「展开选项」放在同一行 `.primary-row`，始终可见、不等待。点击发送 `purpose-continue`，后台校验该页仍在 `purposePending`，写入 `kind` 为 `continue`、备注为空的记录，之后与 `purpose-commit` 共用 `appendRecord`，不做关闭判定。成功后关闭窗口，失败时在窗口底部提示。
+
 同一标签页上目的询问和时长打断都要出现时，内容脚本只画目的询问。目的询问关闭后，若该页仍在 `interrupt.pending` 里，再画时长打断。
 
 ### 6.3 时长打断
@@ -348,6 +352,8 @@ extension/
 每次挂载打断窗口（包括关掉后再弹和刷新后显示），内容脚本记下 `readyAt = Date.now() + OP.INTERRUPT_WAIT_MS`（10000 毫秒）。`readyAt` 之前，`closesTab` 为 false 的选项渲染为 `disabled`，点击处理也再次检查；选项列表上方显示 `OP.COPY.interruptWait` 与剩余整秒数。「关闭当前标签页」和「关掉」不受影响。内容脚本用 `window.setInterval` 每秒按 `readyAt` 重算剩余时间，到时清除定时器并重新渲染；窗口关闭时一并清除。窗口已显示时再次收到 `show-interrupt` 或 `lists-changed` 只重新渲染，不重设 `readyAt`。这是界面上的短暂等待，不属于共用计时，因而不用 `chrome.alarms`，也不写存储；后台标签页定时器被节流时，回到前台后按 `Date.now()` 立即校正。目的询问的目的选项不设这段等待；「跳过」的等待见第 6.2 节。
 
 选项区同样为二级菜单（需求 FR-2.16）。窗口头部（标题和「关掉」）、等待提示和「展开选项」按钮始终可见；「这次的目的」对照与全部选项（含「关闭当前标签页」）放在默认 `hidden` 的选项容器中。展开状态记在 `interruptView.expanded`，切换方式与第 6.2 节相同。每次挂载打断窗口（与重设 `readyAt` 的时机一致）都设为 false；窗口已显示时的重新渲染不改变展开状态。展开不影响 `readyAt` 和选项的 `disabled`。
+
+「继续」（需求 FR-2.17）：与「展开选项」同一行，`readyAt` 之前为 `disabled`，点击处理也再次检查。点击发送 `interrupt-continue`，后台校验该页仍在打断 pending，写入 `kind` 为 `continue`、备注为空的记录，之后与 `interrupt-commit` 共用 `saveInterruptAnswer`，不做关闭判定。
 
 ### 6.4 暂停播放
 
@@ -407,8 +413,10 @@ extension/
 | `purpose-commit` | 内容脚本 → 服务工作线程 | 确认目的和备注 |
 | `purpose-select` | 内容脚本 → 服务工作线程 | 点击目的，带 purposeId；后台判定并执行关闭，未命中回复 closed: false 后展开备注 |
 | `purpose-skip` | 内容脚本 → 服务工作线程 | 跳过 |
+| `purpose-continue` | 内容脚本 → 服务工作线程 | 直接记为「继续」，无备注 |
 | `interrupt-commit` | 内容脚本 → 服务工作线程 | 确认打断选项和备注 |
 | `interrupt-select` | 内容脚本 → 服务工作线程 | 点击普通打断选项，带 optionId；根据最近目的判定关闭，未命中后展开备注 |
+| `interrupt-continue` | 内容脚本 → 服务工作线程 | 直接记为「继续」，无备注，完成该页打断 |
 | `interrupt-dismiss` | 内容脚本 → 服务工作线程 | 关掉打断窗口，不写记录 |
 | `interrupt-close-tab` | 内容脚本 → 服务工作线程 | 先写记录，成功后再关掉标签页 |
 | `snooze-set` | 内容脚本 → 服务工作线程 | 带分钟数，开始或按现在重新计算暂时关闭 |

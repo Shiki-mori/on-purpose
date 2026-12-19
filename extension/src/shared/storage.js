@@ -438,6 +438,9 @@ OP.choiceLabel = function (local, record) {
   if (record.kind === "skip") {
     return OP.COPY.skip;
   }
+  if (record.kind === "continue") {
+    return OP.COPY.continueChoice;
+  }
   if (record.kind === "option") {
     return record.optionName || "";
   }

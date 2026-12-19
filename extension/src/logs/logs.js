@@ -46,8 +46,11 @@ function countBy(records, accept) {
   return counts;
 }
 
-function topLabels(records, kinds) {
+function topLabels(records, source, kinds) {
   var counts = countBy(records, function (record) {
+    if (record.kind === "continue") {
+      return record.source === source;
+    }
     return kinds.indexOf(record.kind) !== -1;
   });
   var labels = Object.keys(counts);
@@ -279,8 +282,8 @@ function applyRange(range) {
   document.getElementById("range-month").setAttribute("aria-pressed", range === "month" ? "true" : "false");
   document.getElementById("range-recent").setAttribute("aria-pressed", range === "recent" ? "true" : "false");
   var ranged = recordsInRange(loadedRecords, range, Date.now());
-  renderNames(document.getElementById("top-purpose-names"), topLabels(ranged, ["purpose"]));
-  renderNames(document.getElementById("top-interrupt-names"), topLabels(ranged, ["option", "close-tab"]));
+  renderNames(document.getElementById("top-purpose-names"), topLabels(ranged, "purpose", ["purpose"]));
+  renderNames(document.getElementById("top-interrupt-names"), topLabels(ranged, "interrupt", ["option", "close-tab"]));
   renderPie(pieSlices(ranged, OP.COPY.pieMerged, OP.COPY.pieMergedAlt));
 }
 

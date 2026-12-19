@@ -575,6 +575,41 @@ OP.handlePurposeSelect = function (message, sender) {
   });
 };
 
+OP.handlePurposeContinue = function (message, sender) {
+  return enqueue(function () {
+    var tabId = tabIdFrom(sender);
+    if (tabId === null) {
+      return fail();
+    }
+    return OP.ensureLocalState().then(function (local) {
+      var next = cloneState(local);
+      if (!Array.isArray(next.records)) {
+        return fail();
+      }
+      return loadSession().then(function (session) {
+        if (!Object.prototype.hasOwnProperty.call(ensurePendingMap(session), String(tabId))) {
+          return fail();
+        }
+        var record = {
+          id: crypto.randomUUID(),
+          at: Date.now(),
+          source: "purpose",
+          kind: "continue",
+          purposeId: null,
+          optionId: null,
+          optionName: "",
+          note: ""
+        };
+        return appendRecord(next, record, session, tabId).then(function () {
+          return { ok: true, recordId: record.id };
+        });
+      });
+    });
+  }).catch(function () {
+    return fail();
+  });
+};
+
 OP.handlePurposeSkip = function (message, sender) {
   return enqueue(function () {
     var tabId = tabIdFrom(sender);
@@ -1095,6 +1130,31 @@ OP.handleInterruptSelect = function (message, sender) {
   });
 };
 
+function saveInterruptAnswer(next, session, record, tabId) {
+  next.records.push(record);
+  return OP.writeLocal(next).then(function () {
+    delete ensureInterrupt(session).pending[String(tabId)];
+    var pendingLeft = !mapEmpty(session.interrupt.pending);
+    var saved = pendingLeft ? writeSessionOrRollback(next, session, record) : queryTabs().then(function (tabs) {
+      if (!bilibiliTabs(tabs).length) {
+        return clearRound().catch(function () {
+          return rollbackRecord(next, record);
+        });
+      }
+      if (snoozeIsActive(next)) {
+        return writeSessionOrRollback(next, session, record);
+      }
+      var plan = armTimer(session, next, "again");
+      return writeSessionOrRollback(next, session, record).then(function () {
+        return setTimerAlarm(plan.when);
+      });
+    });
+    return saved.then(function () {
+      return { ok: true, recordId: record.id };
+    });
+  });
+}
+
 OP.handleInterruptCommit = function (message, sender) {
   return enqueue(function () {
     var tabId = tabIdFrom(sender);
@@ -1123,28 +1183,39 @@ OP.handleInterruptCommit = function (message, sender) {
           optionName: option.name,
           note: note
         };
-        next.records.push(record);
-        return OP.writeLocal(next).then(function () {
-          delete ensureInterrupt(session).pending[String(tabId)];
-          var pendingLeft = !mapEmpty(session.interrupt.pending);
-          var saved = pendingLeft ? writeSessionOrRollback(next, session, record) : queryTabs().then(function (tabs) {
-            if (!bilibiliTabs(tabs).length) {
-              return clearRound().catch(function () {
-                return rollbackRecord(next, record);
-              });
-            }
-            if (snoozeIsActive(next)) {
-              return writeSessionOrRollback(next, session, record);
-            }
-            var plan = armTimer(session, next, "again");
-            return writeSessionOrRollback(next, session, record).then(function () {
-              return setTimerAlarm(plan.when);
-            });
-          });
-          return saved.then(function () {
-            return { ok: true, recordId: record.id };
-          });
-        });
+        return saveInterruptAnswer(next, session, record, tabId);
+      });
+    });
+  }).catch(function () {
+    return fail();
+  });
+};
+
+OP.handleInterruptContinue = function (message, sender) {
+  return enqueue(function () {
+    var tabId = tabIdFrom(sender);
+    if (tabId === null) {
+      return fail();
+    }
+    return OP.ensureLocalState().then(function (local) {
+      var next = cloneState(local);
+      if (!Array.isArray(next.records)) {
+        return fail();
+      }
+      return loadSession().then(function (session) {
+        if (!findRecordSlot(local, session, tabId)) {
+          return fail();
+        }
+        return saveInterruptAnswer(next, session, {
+          id: crypto.randomUUID(),
+          at: Date.now(),
+          source: "interrupt",
+          kind: "continue",
+          purposeId: null,
+          optionId: null,
+          optionName: "",
+          note: ""
+        }, tabId);
       });
     });
   }).catch(function () {
@@ -1466,6 +1537,9 @@ handlers[OP.MESSAGE.purposeCommit] = function (message, sender) {
 handlers[OP.MESSAGE.purposeSelect] = function (message, sender) {
   return OP.handlePurposeSelect(message, sender);
 };
+handlers[OP.MESSAGE.purposeContinue] = function (message, sender) {
+  return OP.handlePurposeContinue(message, sender);
+};
 handlers[OP.MESSAGE.purposeSkip] = function (message, sender) {
   return OP.handlePurposeSkip(message, sender);
 };
@@ -1489,6 +1563,9 @@ handlers[OP.MESSAGE.optionDelete] = function (message) {
 };
 handlers[OP.MESSAGE.interruptCommit] = function (message, sender) {
   return OP.handleInterruptCommit(message, sender);
+};
+handlers[OP.MESSAGE.interruptContinue] = function (message, sender) {
+  return OP.handleInterruptContinue(message, sender);
 };
 handlers[OP.MESSAGE.interruptSelect] = function (message, sender) {
   return OP.handleInterruptSelect(message, sender);

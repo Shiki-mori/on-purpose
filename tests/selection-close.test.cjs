@@ -202,3 +202,57 @@ test("缺少发送页、无 pending、无效选项不写入、不抽取、不关
   assert.equal(s.randomCalls, 0);
   assert.deepEqual(s.calls, []);
 });
+
+test("目的「继续」立即写入无备注记录，用首次间隔开始计时，并作为打断对照", async () => {
+  const s = setup();
+  const first = await s.OP.handlePurposeContinue({ tabId: 20 }, sender);
+  assert.equal(first.ok, true);
+  assert.deepEqual(Object.keys(s.session.purposePending), ["20"]);
+  assert.equal(s.session.timer.mode, "idle");
+  assert.equal((await s.OP.handlePurposeContinue({}, { tab: { id: 20 } })).ok, true);
+  assert.equal(s.session.timer.intervalKind, "first");
+  assert.ok(s.alarms[s.OP.ALARM_TIMER]);
+  assert.equal(s.local.records.length, 2);
+  const [record] = s.local.records;
+  assert.equal(record.source, "purpose");
+  assert.equal(record.kind, "continue");
+  assert.equal(record.note, "");
+  assert.equal(s.OP.choiceLabel(s.local, record), "继续");
+  assert.deepEqual(plain(s.OP.purposeContrast(s.local, record)), { name: "继续" });
+  assert.equal(s.randomCalls, 0);
+  assert.deepEqual(s.removed, []);
+});
+
+test("打断「继续」只完成当前页，全部完成后用再次间隔，不触发概率关闭", async () => {
+  const s = setup();
+  s.interrupt("娱乐");
+  assert.equal((await s.OP.handleInterruptContinue({ tabId: 20 }, sender)).ok, true);
+  assert.deepEqual(Object.keys(s.session.interrupt.pending), ["20"]);
+  assert.equal(s.session.timer.mode, "idle");
+  assert.equal((await s.OP.handleInterruptContinue({}, { tab: { id: 20 } })).ok, true);
+  assert.equal(s.session.timer.intervalKind, "again");
+  const record = s.local.records.at(-1);
+  assert.equal(record.source, "interrupt");
+  assert.equal(record.kind, "continue");
+  assert.equal(record.note, "");
+  assert.equal(s.OP.choiceLabel(s.local, record), "继续");
+  assert.equal(s.randomCalls, 0);
+  assert.deepEqual(s.removed, []);
+});
+
+test("「继续」保存失败或无 pending 时不留记录、不改会话", async () => {
+  const s = setup();
+  s.writeFails = true;
+  assert.equal((await s.OP.handlePurposeContinue({}, sender)).ok, false);
+  assert.deepEqual(Object.keys(s.session.purposePending), ["10", "20"]);
+  s.interrupt("学习");
+  const before = plain(s.local.records);
+  assert.equal((await s.OP.handleInterruptContinue({}, sender)).ok, false);
+  assert.deepEqual(Object.keys(s.session.interrupt.pending), ["10", "20"]);
+  s.writeFails = false;
+  s.session.interrupt.pending = {};
+  assert.equal((await s.OP.handleInterruptContinue({}, sender)).ok, false);
+  assert.equal((await s.OP.handlePurposeContinue({}, sender)).ok, false);
+  assert.equal((await s.OP.handlePurposeContinue({}, {})).ok, false);
+  assert.deepEqual(s.local.records, before);
+});
