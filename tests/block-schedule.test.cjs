@@ -8,7 +8,7 @@ const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringi
 const popupUrl = "chrome-extension://test/src/popup/popup.html";
 
 function setup(time = "2026-10-28T02:00:00+08:00") {
-  const state = { now: Date.parse(time), rules: [], alarms: {}, updates: [], writes: 0, tabs: [], notifications: [] };
+  const state = { now: Date.parse(time), rules: [], alarms: {}, updates: [], tabs: [], notifications: [] };
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : [state.now])); }
     static now() { return state.now; }
@@ -24,9 +24,7 @@ function setup(time = "2026-10-28T02:00:00+08:00") {
     return {
       get(name, callback) { reply(callback, state[key] ? { [name]: state[key] } : {}); },
       set(payload, callback) {
-        if (state.writeFails && key === "local") return reply(callback, undefined, "write failed");
         state[key] = plain(Object.values(payload)[0]);
-        state.writes++;
         reply(callback);
       }
     };
@@ -83,36 +81,23 @@ function setup(time = "2026-10-28T02:00:00+08:00") {
   return state;
 }
 
-test("北京时间区间含开始不含结束；跨午夜、关闭开关及下个边界", () => {
+test("固定时段 00:05–08:00 含开始不含结束，忽略传入的旧时段和关闭开关", () => {
   const { OP } = setup();
-  const schedule = { enabled: true, start: "02:00", end: "07:00" };
+  const fixed = { enabled: true, start: "00:05", end: "08:00" };
   for (const [time, active, next] of [
-    ["2026-10-28T01:59:59.999+08:00", false, "2026-10-28T02:00:00+08:00"],
-    ["2026-10-28T02:00:00+08:00", true, "2026-10-28T07:00:00+08:00"],
-    ["2026-10-28T06:59:59.999+08:00", true, "2026-10-28T07:00:00+08:00"],
-    ["2026-10-28T07:00:00+08:00", false, "2026-10-29T02:00:00+08:00"]
+    ["2026-10-27T23:59:59.999+08:00", false, "2026-10-28T00:05:00+08:00"],
+    ["2026-10-28T00:04:59.999+08:00", false, "2026-10-28T00:05:00+08:00"],
+    ["2026-10-28T00:05:00+08:00", true, "2026-10-28T08:00:00+08:00"],
+    ["2026-10-28T07:59:59.999+08:00", true, "2026-10-28T08:00:00+08:00"],
+    ["2026-10-28T08:00:00+08:00", false, "2026-10-29T00:05:00+08:00"]
   ]) {
-    const state = OP.blockScheduleState(schedule, Date.parse(time));
-    assert.equal(state.active, active);
-    assert.equal(state.nextBoundary, Date.parse(next));
+    for (const stored of [undefined, fixed, { enabled: true, start: "23:00", end: "07:00" }, { enabled: false, start: "02:00", end: "07:00" }]) {
+      const state = OP.blockScheduleState(stored, Date.parse(time));
+      assert.equal(state.active, active);
+      assert.equal(state.nextBoundary, Date.parse(next));
+      assert.deepEqual(plain(state.schedule), fixed);
+    }
   }
-  for (const [time, active] of [["22:59:59", false], ["23:00:00", true], ["00:00:00", true], ["06:59:59", true], ["07:00:00", false]]) {
-    assert.equal(OP.blockScheduleState({ ...schedule, start: "23:00" }, Date.parse(`2026-10-28T${time}+08:00`)).active, active);
-  }
-  const disabled = OP.blockScheduleState({ ...schedule, enabled: false });
-  assert.equal(disabled.active, false);
-  assert.equal(disabled.nextBoundary, null);
-});
-
-test("后台拒绝非法开关、空时间、相同起止和无效 HH:mm，且不写入", async () => {
-  const s = setup();
-  const before = plain(s.local);
-  for (const schedule of [null, {}, { enabled: 1, start: "02:00", end: "07:00" },
-    ...["", "2:00", "24:00", "12:60", "02:00:00", "02:00\n", "07:00"].map(start => ({ enabled: true, start, end: "07:00" }))]) {
-    assert.equal((await s.OP.handleBlockSettingsSet({ blockSchedule: schedule })).ok, false);
-  }
-  assert.deepEqual(s.local, before);
-  assert.equal(s.writes, 0);
 });
 
 test("版本 6 升级只补禁用设置，重载和重复迁移保留自定义值", () => {
@@ -126,7 +111,7 @@ test("版本 6 升级只补禁用设置，重载和重复迁移保留自定义�
   const before = plain(old);
   const migrated = plain(OP.migrateLocalState(old));
   assert.deepEqual(old, before);
-  assert.deepEqual(migrated.state, { ...before, schemaVersion: 7, settings: { ...before.settings, blockSchedule: { enabled: true, start: "02:00", end: "07:00" } } });
+  assert.deepEqual(migrated.state, { ...before, schemaVersion: 7, settings: { ...before.settings, blockSchedule: { enabled: true, start: "00:05", end: "08:00" } } });
   migrated.state.settings.blockSchedule = { enabled: false, start: "23:30", end: "08:15" };
   assert.deepEqual(plain(OP.migrateLocalState(migrated.state)), { state: migrated.state, changed: false });
 });
@@ -159,13 +144,13 @@ test("禁用切换所有匹配页，保留其他站、待离站导航及本地�
   for (const tab of s.tabs.slice(4)) assert.equal(pattern.test(tab.pendingUrl || tab.url), false);
   assert.equal(pattern.test("https://www.bilibili.com.evil.com/"), false);
   assert.equal(pattern.test("https://BILIBILI.com:443/video/a"), true);
-  assert.equal(s.alarms[s.OP.ALARM_BLOCK_BOUNDARY].scheduledTime, Date.parse("2026-10-28T07:00:00+08:00"));
+  assert.equal(s.alarms[s.OP.ALARM_BLOCK_BOUNDARY].scheduledTime, Date.parse("2026-10-28T08:00:00+08:00"));
 });
 
 test("消息入口拦截目的、跳过、打断与暂停；不产生记录，不信任消息中的 tabId", async () => {
   const s = setup();
   const sender = { url: "https://www.bilibili.com/", tab: { id: 1, url: "https://www.bilibili.com/" } };
-  for (const type of ["content-ready", "purpose-select", "purpose-commit", "purpose-skip", "interrupt-commit", "interrupt-close-tab", "snooze-set"]) {
+  for (const type of ["content-ready", "purpose-select", "purpose-commit", "purpose-continue", "purpose-skip", "interrupt-commit", "interrupt-continue", "interrupt-close-tab", "snooze-set"]) {
     s.tabs = [{ id: 1, url: sender.url }, { id: 2, url: "https://example.com/" }];
     const response = await s.send({ type, url: sender.url, tabId: 2, minutes: 30 }, sender);
     assert.equal(response.blocked, true);
@@ -176,35 +161,30 @@ test("消息入口拦截目的、跳过、打断与暂停；不产生记录，�
   assert.equal(s.local.snooze.until, null);
 });
 
-test("设置保存持久化并立即应用；规则不影响其他 id；结束/关闭清规则不返回原页", async () => {
-  const s = setup("2026-10-28T12:00:00+08:00");
-  const schedule = { enabled: true, start: "12:00", end: "13:00" };
+test("规则不影响其他 id，重复核对不重复添加；结束后清规则且不返回原页", async () => {
+  const s = setup();
   s.rules = [{ id: 900, condition: {}, action: { type: "block" } }];
   s.tabs = [{ id: 1, url: "https://www.bilibili.com/video/test" }];
-  const response = await s.send({ type: "block-settings-set", blockSchedule: schedule });
-  assert.equal(response.ok, true);
-  assert.deepEqual(s.local.settings.blockSchedule, schedule);
-  assert.equal(s.rules.length, 2);
+  await s.OP.reconcileBlock();
+  assert.deepEqual(s.rules.map(rule => rule.id), [900, s.OP.BLOCK_RULE_ID]);
   await s.OP.reconcileBlock();
   assert.equal(s.rules.length, 2);
-  s.at("2026-10-28T13:00:00+08:00");
+  s.at("2026-10-28T08:00:00+08:00");
   assert.equal((await s.OP.handleBlockGet()).block.active, false);
   assert.deepEqual(s.rules.map(rule => rule.id), [900]);
   assert.equal(s.updates.length, 1);
-  assert.equal((await s.OP.handleBlockSettingsSet({ blockSchedule: { ...schedule, enabled: false } })).ok, true);
-  assert.deepEqual(s.alarms, {});
   assert.equal(s.tabs[0].url, "chrome-extension://test/src/blocked/blocked.html");
 });
 
-test("边界、跨午夜、错过整个时段和时钟调整按当前时间核对", async () => {
-  const s = setup("2026-10-28T22:59:00+08:00");
-  s.local.settings.blockSchedule = { enabled: true, start: "23:00", end: "07:00" };
+test("边界、错过整个时段和时钟调整按当前时间核对，存储中关闭的旧设置不生效", async () => {
+  const s = setup("2026-10-28T00:04:00+08:00");
+  s.local.settings.blockSchedule = { enabled: false, start: "23:00", end: "07:00" };
   await s.OP.reconcileBlock();
   assert.equal(s.rules.length, 0);
-  s.at("2026-10-28T23:00:00+08:00");
+  s.at("2026-10-28T00:05:00+08:00");
   await s.OP.reconcileBlock();
   assert.equal(s.rules.length, 1);
-  s.at("2026-10-29T08:00:00+08:00");
+  s.at("2026-10-28T08:00:00+08:00");
   await s.OP.reconcileBlock();
   assert.equal(s.rules.length, 0);
   s.tabs = [{ id: 1, url: "https://www.bilibili.com/" }];
@@ -216,39 +196,27 @@ test("边界、跨午夜、错过整个时段和时钟调整按当前时间核�
   assert.equal(s.updates.length, 1);
 });
 
-test("保存失败不改变设置；规则失败仍切换标签页，报告部分成功并可重试", async () => {
+test("规则失败仍切换标签页并报告失败，后续核对重试", async () => {
   const s = setup();
-  const schedule = { enabled: true, start: "01:00", end: "08:00" };
-  const before = plain(s.local);
-  s.writeFails = true;
-  assert.equal((await s.OP.handleBlockSettingsSet({ blockSchedule: schedule })).error, "没能保存，请再试一次");
-  assert.deepEqual(s.local, before);
-  assert.equal(s.rules.length, 0);
-  s.writeFails = false;
   s.ruleFails = true;
   s.tabs = [{ id: 1, url: "https://www.bilibili.com/" }];
-  const response = await s.OP.handleBlockSettingsSet({ blockSchedule: schedule });
-  assert.equal(response.saved, true);
+  const response = await s.OP.handleBlockGet();
   assert.equal(response.ok, false);
-  assert.equal(response.error, s.OP.COPY.blockApplyFailed);
+  assert.equal(response.error, s.OP.COPY.blockLoadFailed);
+  assert.equal(s.rules.length, 0);
   assert.equal(s.updates.length, 1);
-  assert.deepEqual(s.local.settings.blockSchedule, schedule);
   s.ruleFails = false;
   await s.OP.reconcileBlock();
   assert.equal(s.rules.length, 1);
 });
 
-test("一个标签页切换失败不阻碍其他页，后续核对重试；非设置页不能改开关", async () => {
+test("一个标签页切换失败不阻碍其他页，后续核对重试", async () => {
   const s = setup();
   s.tabs = [{ id: 1, url: "https://www.bilibili.com/" }, { id: 2, url: "https://live.bilibili.com/" }];
   s.updateFails = 1;
-  const schedule = plain(s.local.settings.blockSchedule);
-  assert.equal((await s.OP.handleBlockSettingsSet({ blockSchedule: schedule })).saved, true);
+  await s.OP.reconcileBlock();
   assert.deepEqual(s.updates.map(tab => tab.id), [2]);
   s.updateFails = null;
   await s.OP.reconcileBlock();
   assert.deepEqual(s.updates.map(tab => tab.id), [2, 1]);
-  const forged = await s.send({ type: "block-settings-set", blockSchedule: { ...schedule, enabled: false } }, { url: "https://example.com/" });
-  assert.equal(forged.ok, false);
-  assert.equal(s.local.settings.blockSchedule.enabled, true);
 });
