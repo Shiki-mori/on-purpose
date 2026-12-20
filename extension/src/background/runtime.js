@@ -1426,6 +1426,7 @@ OP.handleSnoozeSet = function (message) {
       return OP.writeLocal(next).then(function () {
         return loadSession().then(function (session) {
           idleTimerFields(session);
+          endInterruptRound(session);
           return OP.writeSession(session).then(function () {
             return clearTimerAlarm();
           }).then(function () {
@@ -1465,6 +1466,14 @@ OP.handleSnoozeMove = function (message) {
     return fail();
   });
 };
+
+// 开始暂时关闭时，未答完的一轮打断随之结束，到期再重新弹出。
+function endInterruptRound(session) {
+  var interrupt = ensureInterrupt(session);
+  interrupt.active = false;
+  interrupt.reason = null;
+  interrupt.pending = {};
+}
 
 // 截止时间已过：清掉 until，需要时立即开始一轮打断。
 function finishSnooze(local, interrupts) {

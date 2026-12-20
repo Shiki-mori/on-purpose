@@ -124,6 +124,9 @@ if (!globalThis.__opContentBound) {
       }
       if ((message.type === OP.MESSAGE.snoozeSet || message.type === OP.MESSAGE.snoozeMove) && message.snooze) {
         OP.applySnooze(message.snooze);
+        if (OP.snoozeActive()) {
+          waitingInterrupt = null;
+        }
         return;
       }
       if (message.type === OP.MESSAGE.showInterrupt) {

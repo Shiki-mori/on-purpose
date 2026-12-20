@@ -1201,6 +1201,10 @@ function dismissInterrupt() {
       showError(shadow && shadow.querySelector("[data-op-error='interrupt']"), interruptView.error);
       return;
     }
+    if (!OP.isInterruptOpen()) {
+      // 等回复时窗口已因开始暂时关闭而关掉，不再安排重弹。
+      return;
+    }
     var resume = resumePlayback;
     resumePlayback = null;
     closeInterrupt();
@@ -1436,7 +1440,7 @@ function renderSnoozeLabel() {
   if (!button) {
     return;
   }
-  var active = typeof snoozeState.until === "number" && snoozeState.until > Date.now();
+  var active = OP.snoozeActive();
   button.textContent = active ? "至 " + hourMinute(snoozeState.until) : OP.COPY.snoozeIdle;
   var deadline = shadow.querySelector("[data-op-snooze-deadline]");
   if (!deadline) {
@@ -1621,11 +1625,18 @@ function ensureSnoozeControls() {
   }
 }
 
+OP.snoozeActive = function () {
+  return typeof snoozeState.until === "number" && snoozeState.until > Date.now();
+};
+
 OP.applySnooze = function (snapshot) {
   if (!snapshot) {
     return;
   }
   snoozeState.until = typeof snapshot.until === "number" ? snapshot.until : null;
+  if (OP.snoozeActive()) {
+    OP.dropInterrupt();
+  }
   snoozeState.xRatio = typeof snapshot.xRatio === "number" ? snapshot.xRatio : null;
   snoozeState.yRatio = typeof snapshot.yRatio === "number" ? snapshot.yRatio : null;
   ensureShell();

@@ -355,3 +355,33 @@ test("定时禁用时段内到期，只清截止时间，不弹打断", async ()
   assert.equal(s.local.snooze.until, null);
   assert.equal(s.interrupts(), false);
 });
+
+test("打断未答完时开始暂停：本轮结束，截止前刷新和新标签页都不弹，到期重新弹出", async () => {
+  const s = setup([1, 2]);
+  await s.load(3, HOME);
+  assert.equal((await s.OP.handleSnoozeSet({ minutes: "10" })).ok, true);
+  assert.equal(s.session.interrupt.active, false);
+  assert.deepEqual(s.pending(), []);
+  assert.deepEqual(Object.keys(s.session.purposePending), ["3"]);
+  assert.equal(s.local.records.length, 0);
+  assert.equal(s.due(), undefined);
+  for (const id of [1, 2, 4]) {
+    assert.equal((await s.load(id)).showInterrupt, false);
+  }
+  assert.equal((await s.load(3, HOME)).showInterrupt, false);
+  assert.equal((await s.answer(1)).ok, false);
+  s.now += 10 * MINUTE;
+  await s.OP.handleSnoozeAlarm({ name: s.OP.ALARM_SNOOZE });
+  assert.equal(s.session.interrupt.reason, "snooze");
+  assert.deepEqual(s.pending(), ["1", "2", "3", "4"]);
+});
+
+test("已有标签页回答、计时走动时开始暂停，未答页也不再弹", async () => {
+  const s = setup([1, 2]);
+  await s.answer(1);
+  assert.ok(s.due());
+  await s.OP.handleSnoozeSet({ minutes: "10" });
+  assert.equal(s.due(), undefined);
+  assert.equal(s.session.timer.mode, "idle");
+  assert.equal((await s.load(2)).showInterrupt, false);
+});
