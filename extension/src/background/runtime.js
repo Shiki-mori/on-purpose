@@ -1466,39 +1466,50 @@ OP.handleSnoozeMove = function (message) {
   });
 };
 
+// 截止时间已过：清掉 until，需要时立即开始一轮打断。
+function finishSnooze(local, interrupts) {
+  var next = cloneState(local);
+  next.snooze = { until: null };
+  return OP.writeLocal(next).then(function () {
+    return clearSnoozeAlarm();
+  }).then(function () {
+    return notifySnooze(snoozeSnapshot(next));
+  }).then(function () {
+    if (!interrupts) {
+      return null;
+    }
+    return queryTabs().then(function (tabs) {
+      var open = bilibiliTabs(tabs);
+      if (!open.length) {
+        return null;
+      }
+      return loadSession().then(function (session) {
+        return startInterruptRound(session, next, open, "snooze");
+      });
+    });
+  });
+}
+
 OP.handleSnoozeAlarm = function (alarm) {
   if (!alarm || alarm.name !== OP.ALARM_SNOOZE) {
     return Promise.resolve();
   }
   return enqueue(function () {
     return OP.ensureLocalState().then(function (local) {
-      if (blockState(local).active) {
-        return applyBlockSchedule(local);
-      }
       var until = local && local.snooze ? local.snooze.until : null;
-      if (typeof until === "number" && until > Date.now() + 250) {
+      if (typeof until !== "number") {
+        // 线程启动时的 reconcileSnooze 已经处理过这次到期。
+        return clearSnoozeAlarm();
+      }
+      if (until > Date.now() + 250) {
         return setSnoozeAlarm(until);
       }
-      var next = cloneState(local);
-      if (!next.snooze || typeof next.snooze !== "object" || Array.isArray(next.snooze)) {
-        next.snooze = { until: null };
-      }
-      next.snooze.until = null;
-      return OP.writeLocal(next).then(function () {
-        return clearSnoozeAlarm().then(function () {
-          return notifySnooze(snoozeSnapshot(next));
-        }).then(function () {
-          return queryTabs().then(function (tabs) {
-            var open = bilibiliTabs(tabs);
-            if (!open.length) {
-              return null;
-            }
-            return loadSession().then(function (session) {
-              return startInterruptRound(session, next, open, "snooze");
-            });
-          });
+      if (blockState(local).active) {
+        return finishSnooze(local, false).then(function () {
+          return applyBlockSchedule(local);
         });
-      });
+      }
+      return finishSnooze(local, true);
     });
   }).catch(function () {
     return null;
@@ -1512,24 +1523,21 @@ OP.reconcileSnooze = function () {
       if (typeof until !== "number") {
         return clearSnoozeAlarm();
       }
-      if (until > Date.now()) {
-        return loadSession().then(function (session) {
-          var running = ensureTimer(session).mode === "running";
-          if (running) {
-            idleTimerFields(session);
-          }
-          var saved = running ? OP.writeSession(session) : Promise.resolve();
-          return saved.then(function () {
-            return clearTimerAlarm();
-          }).then(function () {
-            return setSnoozeAlarm(until);
-          });
+      return loadSession().then(function (session) {
+        if (until <= Date.now()) {
+          // 会话还在，说明只是线程被回收后又唤醒，到期的打断不能丢；会话为空则是浏览器刚启动，不补弹。
+          return finishSnooze(local, sessionHasRound(session) && !blockState(local).active);
+        }
+        var running = ensureTimer(session).mode === "running";
+        if (running) {
+          idleTimerFields(session);
+        }
+        var saved = running ? OP.writeSession(session) : Promise.resolve();
+        return saved.then(function () {
+          return clearTimerAlarm();
+        }).then(function () {
+          return setSnoozeAlarm(until);
         });
-      }
-      var next = cloneState(local);
-      next.snooze.until = null;
-      return OP.writeLocal(next).then(function () {
-        return clearSnoozeAlarm();
       });
     });
   }).catch(function () {

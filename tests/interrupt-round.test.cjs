@@ -274,3 +274,84 @@ test("往返缓存恢复：不再待答的打断不显示", async () => {
   await s.answer(1);
   assert.equal((await s.restore(2, VIDEO, false)).showInterrupt, false);
 });
+
+function snoozed(tabIds, minutes = 10) {
+  const s = setup(tabIds);
+  s.session.interrupt = { active: false, reason: null, pending: {} };
+  s.local.snooze.until = s.now + minutes * MINUTE;
+  s.alarms[s.OP.ALARM_SNOOZE] = { when: s.local.snooze.until };
+  s.interrupts = () => s.session.interrupt.active;
+  s.fireSnooze = () => s.OP.handleSnoozeAlarm({ name: s.OP.ALARM_SNOOZE });
+  return s;
+}
+
+test("暂停到期后线程先被别的事件唤醒，仍弹出打断，随后的闹钟不重复处理", async () => {
+  const s = snoozed([1, 2]);
+  s.now += 10 * MINUTE + 500;
+  await s.OP.reconcileSnooze();
+  assert.equal(s.local.snooze.until, null);
+  assert.equal(s.session.interrupt.reason, "snooze");
+  assert.deepEqual(s.pending(), ["1", "2"]);
+  await s.answer(1);
+  const session = plain(s.session);
+  const due = s.due();
+  s.sent.length = 0;
+  await s.fireSnooze();
+  assert.deepEqual(s.session, session);
+  assert.equal(s.due(), due);
+  assert.deepEqual(s.sent, []);
+  assert.equal(s.alarms[s.OP.ALARM_SNOOZE], undefined);
+});
+
+test("暂停到期时线程一直运行，由闹钟弹出打断", async () => {
+  const s = snoozed([1]);
+  s.now += 10 * MINUTE;
+  await s.fireSnooze();
+  assert.equal(s.interrupts(), true);
+  assert.equal(s.local.snooze.until, null);
+});
+
+test("浏览器重启后发现暂停已过期，不补弹，残留闹钟也不弹", async () => {
+  const s = snoozed([1]);
+  s.session = null;
+  s.now += 60 * MINUTE;
+  await s.OP.reconcileSnooze();
+  assert.equal(s.local.snooze.until, null);
+  assert.equal(s.session, null);
+  await s.fireSnooze();
+  assert.equal(s.session, null);
+  const ready = await s.load(1);
+  assert.equal(ready.showPurpose, true);
+  assert.equal(ready.showInterrupt, false);
+});
+
+test("到期时已没有 B 站标签页，不弹打断", async () => {
+  const s = snoozed([]);
+  s.now += 10 * MINUTE;
+  await s.OP.reconcileSnooze();
+  assert.equal(s.local.snooze.until, null);
+  assert.equal(s.interrupts(), false);
+});
+
+test("暂停未到期：线程唤醒或闹钟略早只重设闹钟，不弹打断", async () => {
+  const s = snoozed([1]);
+  const until = s.local.snooze.until;
+  s.alarms = {};
+  s.now += MINUTE;
+  await s.OP.reconcileSnooze();
+  assert.equal(s.alarms[s.OP.ALARM_SNOOZE].when, until);
+  s.alarms = {};
+  await s.fireSnooze();
+  assert.equal(s.alarms[s.OP.ALARM_SNOOZE].when, until);
+  assert.equal(s.local.snooze.until, until);
+  assert.equal(s.interrupts(), false);
+});
+
+test("定时禁用时段内到期，只清截止时间，不弹打断", async () => {
+  const s = snoozed([1]);
+  s.now = Date.UTC(2026, 11, 20, 17);
+  s.local.snooze.until = s.now - 1;
+  await s.OP.reconcileSnooze();
+  assert.equal(s.local.snooze.until, null);
+  assert.equal(s.interrupts(), false);
+});
