@@ -666,7 +666,8 @@ function mountHost() {
   choices.appendChild(form);
   dialog.appendChild(choices);
 
-  var skip = element("button", "skip", OP.COPY.skip);
+  var skip = element("button", "skip", OP.COPY.skipButton);
+  skip.lang = "ja";
   skip.type = "button";
   skip.setAttribute("data-op-action", "skip");
   skip.addEventListener("click", skipPurpose);
@@ -783,7 +784,7 @@ function renderSkipWait() {
   var left = Math.ceil((view.skipReadyAt - Date.now()) / 1000);
   skip.disabled = left > 0;
   if (left > 0) {
-    hint.textContent = left + " " + OP.COPY.skipWait;
+    hint.textContent = String(left);
     hint.hidden = false;
   } else {
     hint.textContent = "";
@@ -1010,7 +1011,7 @@ function renderWaitHint() {
   }
   var left = Math.ceil((interruptView.readyAt - Date.now()) / 1000);
   if (left > 0) {
-    hint.textContent = left + " " + OP.COPY.interruptWait;
+    hint.textContent = String(left);
     hint.hidden = false;
   } else {
     hint.textContent = "";
@@ -1224,6 +1225,7 @@ function mountInterrupt() {
   title.id = "op-interrupt-title";
   dialog.setAttribute("aria-labelledby", title.id);
   var dismiss = element("button", "dismiss", OP.COPY.dismiss);
+  dismiss.lang = "ja";
   dismiss.type = "button";
   dismiss.setAttribute("data-op-action", "dismiss");
   dismiss.addEventListener("click", dismissInterrupt);
