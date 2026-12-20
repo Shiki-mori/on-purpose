@@ -1413,6 +1413,41 @@ OP.handleSnoozeSet = function (message) {
   });
 };
 
+// 结束暂时关闭，两个间隔恢复默认值，并从零重新计时。还没有人回答的一轮打断保持原样。
+OP.handleSnoozeReset = function () {
+  return enqueue(function () {
+    return OP.ensureLocalState().then(function (local) {
+      var next = cloneState(local);
+      if (!next.settings || typeof next.settings !== "object") {
+        return fail();
+      }
+      next.snooze = { until: null };
+      next.settings.firstIntervalMinutes = OP.DEFAULT_INTERVAL_MINUTES;
+      next.settings.againIntervalMinutes = OP.DEFAULT_INTERVAL_MINUTES;
+      return OP.writeLocal(next).then(function () {
+        return clearSnoozeAlarm();
+      }).then(function () {
+        return loadSession();
+      }).then(function (session) {
+        var plan = planFirstInterval(session, next);
+        if (!plan) {
+          return null;
+        }
+        return OP.writeSession(session).then(function () {
+          return setTimerAlarm(plan.when);
+        });
+      }).then(function () {
+        var snapshot = snoozeSnapshot(next);
+        return notifySnooze(snapshot).then(function () {
+          return { ok: true, snooze: snapshot };
+        });
+      });
+    });
+  }).catch(function () {
+    return fail();
+  });
+};
+
 OP.handleSnoozeMove = function (message) {
   return enqueue(function () {
     var xRatio = message && message.xRatio;
@@ -1579,6 +1614,9 @@ handlers[OP.MESSAGE.interruptCloseTab] = function (message, sender) {
 };
 handlers[OP.MESSAGE.snoozeSet] = function (message) {
   return OP.handleSnoozeSet(message);
+};
+handlers[OP.MESSAGE.snoozeReset] = function () {
+  return OP.handleSnoozeReset();
 };
 handlers[OP.MESSAGE.snoozeMove] = function (message) {
   return OP.handleSnoozeMove(message);

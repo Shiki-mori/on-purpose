@@ -385,3 +385,61 @@ test("已有标签页回答、计时走动时开始暂停，未答页也不再�
   assert.equal(s.session.timer.mode, "idle");
   assert.equal((await s.load(2)).showInterrupt, false);
 });
+
+test("重置：结束暂停，两个间隔恢复默认，从零按首次间隔计时，残留闹钟不弹", async () => {
+  const s = snoozed([1, 2]);
+  s.local.settings.firstIntervalMinutes = 20;
+  s.local.settings.againIntervalMinutes = 30;
+  s.local.snoozeButton = { xRatio: 0.5, yRatio: 0.5 };
+  s.now += MINUTE;
+  const reply = await s.OP.handleSnoozeReset();
+  assert.deepEqual(plain(reply), { ok: true, snooze: { until: null, xRatio: 0.5, yRatio: 0.5 } });
+  assert.equal(s.local.snooze.until, null);
+  assert.equal(s.local.settings.firstIntervalMinutes, 3);
+  assert.equal(s.local.settings.againIntervalMinutes, 3);
+  assert.equal(s.alarms[s.OP.ALARM_SNOOZE], undefined);
+  assert.equal(s.session.timer.intervalKind, "first");
+  assert.equal(s.due(), s.now + 3 * MINUTE);
+  assert.deepEqual(s.sent, [1, 2]);
+  await s.fireSnooze();
+  assert.equal(s.interrupts(), false);
+});
+
+test("没有暂停时重置：计时从零重新开始，不立即弹出", async () => {
+  const s = setup([1, 2]);
+  s.local.settings.againIntervalMinutes = 30;
+  await s.answer(1);
+  s.now += 10 * MINUTE;
+  assert.equal((await s.OP.handleSnoozeReset()).ok, true);
+  assert.equal(s.session.interrupt.active, false);
+  assert.equal(s.due(), s.now + 3 * MINUTE);
+  assert.deepEqual(s.pending(), ["2"]);
+});
+
+test("重置时目的询问未完成：不计时，完成后按默认首次间隔计时", async () => {
+  const s = snoozed([1]);
+  s.local.settings.firstIntervalMinutes = 20;
+  await s.load(2, HOME);
+  assert.equal((await s.OP.handleSnoozeReset()).ok, true);
+  assert.equal(s.due(), undefined);
+  await s.OP.handlePurposeContinue({}, { tab: { id: 2 } });
+  assert.equal(s.due(), s.now + 3 * MINUTE);
+});
+
+test("打断还没有人回答时重置：本轮打断保留，不开始计时", async () => {
+  const s = setup([1, 2]);
+  assert.equal((await s.OP.handleSnoozeReset()).ok, true);
+  assert.equal(s.session.interrupt.active, true);
+  assert.deepEqual(s.pending(), ["1", "2"]);
+  assert.equal(s.due(), undefined);
+});
+
+test("重置保存失败时返回失败，暂停和间隔不变", async () => {
+  const s = snoozed([1]);
+  s.local.settings.firstIntervalMinutes = 20;
+  const before = plain(s.local);
+  s.OP.writeLocal = async () => { throw new Error("write"); };
+  assert.equal((await s.OP.handleSnoozeReset()).ok, false);
+  assert.deepEqual(s.local, before);
+  assert.ok(s.alarms[s.OP.ALARM_SNOOZE]);
+});

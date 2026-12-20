@@ -1396,7 +1396,11 @@ function openSnoozePanel() {
 }
 
 function sendSnoozeMinutes(minutes) {
-  send(OP.MESSAGE.snoozeSet, { minutes: String(minutes) }).then(function (response) {
+  sendSnoozeChange(OP.MESSAGE.snoozeSet, { minutes: String(minutes) });
+}
+
+function sendSnoozeChange(type, payload) {
+  send(type, payload).then(function (response) {
     var error = shadow && shadow.querySelector("[data-op-error='snooze']");
     if (!response.ok) {
       showError(error, response.error || OP.COPY.saveFailed);
@@ -1512,12 +1516,16 @@ function ensureSnoozeControls() {
   var error = element("p", "error");
   error.hidden = true;
   error.setAttribute("data-op-error", "snooze");
+  var reset = element("button", "", OP.COPY.snoozeReset);
+  reset.type = "button";
+  reset.setAttribute("data-op-action", "snooze-reset");
   panel.appendChild(deadline);
   panel.appendChild(ten);
   panel.appendChild(thirty);
   panel.appendChild(custom);
   panel.appendChild(confirm);
   panel.appendChild(error);
+  panel.appendChild(reset);
   shadow.appendChild(button);
   shadow.appendChild(panel);
   bindSnoozePointer(button);
@@ -1534,6 +1542,9 @@ function ensureSnoozeControls() {
       return;
     }
     sendSnoozeMinutes(check.minutes);
+  });
+  reset.addEventListener("click", function () {
+    sendSnoozeChange(OP.MESSAGE.snoozeReset, {});
   });
   if (!snoozeResizeBound) {
     snoozeResizeBound = true;

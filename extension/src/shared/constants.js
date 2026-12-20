@@ -56,6 +56,7 @@ OP.MESSAGE = {
   showInterrupt: "show-interrupt",
   snoozeSet: "snooze-set",
   snoozeMove: "snooze-move",
+  snoozeReset: "snooze-reset",
   popupGet: "popup-get"
 };
 
@@ -76,6 +77,7 @@ OP.COPY = {
   sourcePurpose: "目的询问",
   sourceInterrupt: "时长打断",
   snoozeIdle: "暂停",
+  snoozeReset: "重置",
   skip: "跳过",
   continueChoice: "继续",
   confirm: "确认",
