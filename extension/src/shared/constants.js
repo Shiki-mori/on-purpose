@@ -89,6 +89,7 @@ OP.COPY = {
   skipWait: "秒后可以跳过",
   revealChoices: "ひらく",
   hideChoices: "たたむ",
+  closeTabButton: "とじる",
   continueButton: "つづける",
   firstIntervalLabel: "首次打断间隔（分钟）",
   againIntervalLabel: "再次打断间隔（分钟）",

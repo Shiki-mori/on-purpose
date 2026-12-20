@@ -256,7 +256,7 @@ function dialogStyle() {
     "  flex-shrink: 0;",
     "  gap: 8px;",
     "}",
-    ".reveal, .continue {",
+    ".reveal, .close-tab, .continue {",
     "  width: 100%;",
     "  padding: 8px 12px;",
     "}",
@@ -467,14 +467,22 @@ function revealToggle(choicesId, onToggle) {
   return toggle;
 }
 
-function primaryActions(toggle, onContinue) {
+function primaryActions(toggle, onContinue, onCloseTab) {
   var actions = element("div", "primary-actions");
+  actions.appendChild(toggle);
+  if (onCloseTab) {
+    var closeTab = element("button", "close-tab", OP.COPY.closeTabButton);
+    closeTab.lang = "ja";
+    closeTab.type = "button";
+    closeTab.setAttribute("data-op-action", "close-tab");
+    closeTab.addEventListener("click", onCloseTab);
+    actions.appendChild(closeTab);
+  }
   var proceed = element("button", "continue", OP.COPY.continueButton);
   proceed.lang = "ja";
   proceed.type = "button";
   proceed.setAttribute("data-op-action", "continue");
   proceed.addEventListener("click", onContinue);
-  actions.appendChild(toggle);
   actions.appendChild(proceed);
   return actions;
 }
@@ -1230,7 +1238,7 @@ function mountInterrupt() {
   dialog.appendChild(primaryActions(revealToggle("op-interrupt-choices", function () {
     interruptView.expanded = !interruptView.expanded;
     return interruptView.expanded;
-  }), continueInterrupt));
+  }), continueInterrupt, closeCurrentTab));
   var choices = choicesBox("op-interrupt-choices");
   if (interruptView.contrast && interruptView.contrast.name) {
     var contrast = element("div", "contrast");
