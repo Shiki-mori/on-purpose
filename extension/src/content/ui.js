@@ -470,6 +470,12 @@ function revealToggle(choicesId, onToggle) {
 function primaryActions(toggle, onContinue, onCloseTab) {
   var actions = element("div", "primary-actions");
   actions.appendChild(toggle);
+  var proceed = element("button", "continue", OP.COPY.continueButton);
+  proceed.lang = "ja";
+  proceed.type = "button";
+  proceed.setAttribute("data-op-action", "continue");
+  proceed.addEventListener("click", onContinue);
+  actions.appendChild(proceed);
   if (onCloseTab) {
     var closeTab = element("button", "close-tab", OP.COPY.closeTabButton);
     closeTab.lang = "ja";
@@ -478,12 +484,6 @@ function primaryActions(toggle, onContinue, onCloseTab) {
     closeTab.addEventListener("click", onCloseTab);
     actions.appendChild(closeTab);
   }
-  var proceed = element("button", "continue", OP.COPY.continueButton);
-  proceed.lang = "ja";
-  proceed.type = "button";
-  proceed.setAttribute("data-op-action", "continue");
-  proceed.addEventListener("click", onContinue);
-  actions.appendChild(proceed);
   return actions;
 }
 

@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 文档状态 | 已确认 |
-| 版本 | 0.28 |
+| 版本 | 0.29 |
 | 日期 | 2026-12-20 |
 | 依据 | [需求说明书](<../Requirements Specification/Requirements Specification.md>) 0.10、[background-完善.md](../background.md/background-完善.md) 第 6 节 |
 
@@ -40,6 +40,7 @@
 | 0.26 | 2026-12-20 | `tabs.onUpdated` 发现标签页跳到站外时，按关掉该标签页收尾（`OP.handleTabLeft`）。内容脚本从往返缓存恢复时再发一次 `content-ready`，新增字段 `restored`、`purposeOpen`，并清理失效窗口。不新增消息类型，不改存储。 |
 | 0.27 | 2026-12-20 | 修正暂时关闭到期的打断可能丢失：服务工作线程启动时发现截止时间已过，若会话里还有一轮使用，则按到期处理并弹出打断，不再只清除截止时间。`snooze-end` 与启动核对共用同一段处理，到期只处理一次。行为符合需求 FR-2.11、FR-3.4，需求不变。 |
 | 0.28 | 2026-12-20 | 开始暂时关闭时清空 `interrupt`，内容脚本收到生效中的 `snooze-set` 时关掉打断窗口并取消 5 秒再弹。不新增消息和字段，不改存储。 |
+| 0.29 | 2026-12-20 | `primaryActions` 改为先放「つづける」再放「とじる」，打断窗口的顺序为「ひらく」「つづける」「とじる」，与目的询问一致。只改布局。 |
 
 ## 1. 运行形态
 
@@ -377,11 +378,11 @@ extension/
 
 每次挂载打断窗口（包括关掉后再弹和刷新后显示），内容脚本记下 `readyAt = Date.now() + OP.INTERRUPT_WAIT_MS`（10000 毫秒）。`readyAt` 之前，`closesTab` 为 false 的选项渲染为 `disabled`，点击处理也再次检查；标题下方只显示剩余整秒数，不带文字。「とじる」「关闭当前标签页」和「あとで」不受影响。内容脚本用 `window.setInterval` 每秒按 `readyAt` 重算剩余时间，到时清除定时器并重新渲染；窗口关闭时一并清除。窗口已显示时再次收到 `show-interrupt` 则保持原样，不重新渲染，选中项、备注和 `readyAt` 都不变；收到 `lists-changed` 只重新渲染，不重设 `readyAt`。这是界面上的短暂等待，不属于共用计时，因而不用 `chrome.alarms`，也不写存储；后台标签页定时器被节流时，回到前台后按 `Date.now()` 立即校正。目的询问的目的选项不设这段等待；「とばす」的等待见第 6.2 节。
 
-选项区同样为二级菜单（需求 FR-2.16）。窗口头部（标题和「あとで」）、等待提示和一级菜单的「ひらく」「とじる」「つづける」始终可见；「这次的目的」对照与全部选项（含「关闭当前标签页」）放在默认 `hidden` 的选项容器中。展开状态记在 `interruptView.expanded`，切换方式与第 6.2 节相同。每次挂载打断窗口（与重设 `readyAt` 的时机一致）都设为 false；窗口已显示时的重新渲染不改变展开状态。展开不影响 `readyAt` 和选项的 `disabled`。
+选项区同样为二级菜单（需求 FR-2.16）。窗口头部（标题和「あとで」）、等待提示和一级菜单的「ひらく」「つづける」「とじる」始终可见；「这次的目的」对照与全部选项（含「关闭当前标签页」）放在默认 `hidden` 的选项容器中。展开状态记在 `interruptView.expanded`，切换方式与第 6.2 节相同。每次挂载打断窗口（与重设 `readyAt` 的时机一致）都设为 false；窗口已显示时的重新渲染不改变展开状态。展开不影响 `readyAt` 和选项的 `disabled`。
 
-「とじる」（需求 FR-2.18）：在 `.primary-actions` 中排在「ひらく」与「つづける」之间，仅打断窗口传入关闭回调时渲染。点击与二级菜单的「关闭当前标签页」共用 `closeCurrentTab`，发送 `interrupt-close-tab`，记录、关闭和失败处理完全相同；不检查 `readyAt`，始终可点。
+「とじる」（需求 FR-2.18）：在 `.primary-actions` 中排在「つづける」下方，仅打断窗口传入关闭回调时渲染。点击与二级菜单的「关闭当前标签页」共用 `closeCurrentTab`，发送 `interrupt-close-tab`，记录、关闭和失败处理完全相同；不检查 `readyAt`，始终可点。
 
-「つづける」（需求 FR-2.17）：布局与第 6.2 节相同，排在「とじる」下方，`readyAt` 之前为 `disabled`，点击处理也再次检查。点击发送 `interrupt-continue`，后台校验该页仍在打断 pending，写入 `kind` 为 `continue`、备注为空的记录，之后与 `interrupt-commit` 共用 `saveInterruptAnswer`，不做关闭判定。
+「つづける」（需求 FR-2.17）：布局与第 6.2 节相同，排在「ひらく」下方，`readyAt` 之前为 `disabled`，点击处理也再次检查。点击发送 `interrupt-continue`，后台校验该页仍在打断 pending，写入 `kind` 为 `continue`、备注为空的记录，之后与 `interrupt-commit` 共用 `saveInterruptAnswer`，不做关闭判定。
 
 ### 6.4 暂停播放
 
