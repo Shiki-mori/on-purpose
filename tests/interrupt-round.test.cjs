@@ -55,6 +55,11 @@ function setup(tabIds = [1, 2]) {
     return OP.handleContentReady({ url }, { tab: { id } });
   };
   s.answer = id => OP.handleInterruptContinue({}, { tab: { id } });
+  s.leave = id => { s.tabs[id] = "https://example.com/"; return OP.handleTabLeft(id); };
+  s.restore = (id, url, purposeOpen) => {
+    s.tabs[id] = url;
+    return OP.handleContentReady({ url, restored: true, purposeOpen }, { tab: { id } });
+  };
   s.close = id => { delete s.tabs[id]; return OP.handleTabRemoved(id); };
   s.due = () => s.alarms[OP.ALARM_TIMER] && s.alarms[OP.ALARM_TIMER].when;
   s.pending = () => Object.keys(s.session.interrupt.pending);
@@ -175,4 +180,97 @@ test("回答时查询标签页失败则回滚记录，可重试", async () => {
   s.queryFails = false;
   assert.equal((await s.answer(1)).ok, true);
   assert.equal(s.local.records.length, 1);
+});
+
+test("目的询问没答就跳到站外，其他标签页从零开始计时", async () => {
+  const s = setup([1]);
+  s.session.interrupt = { active: false, reason: null, pending: {} };
+  await s.load(2, HOME);
+  assert.deepEqual(Object.keys(s.session.purposePending), ["2"]);
+  assert.equal(s.due(), undefined);
+  s.now += MINUTE;
+  await s.leave(2);
+  assert.deepEqual(s.session.purposePending, {});
+  assert.equal(s.session.timer.intervalKind, "first");
+  assert.equal(s.due(), s.now + 3 * MINUTE);
+  assert.equal(s.local.records.length, 0);
+});
+
+test("唯一的标签页跳到站外即清会话，再打开视频页会重新询问", async () => {
+  const s = setup([]);
+  s.session = plain(s.OP.createEmptySessionState());
+  assert.equal((await s.load(1)).showPurpose, true);
+  await s.leave(1);
+  assert.deepEqual(s.session, plain(s.OP.createEmptySessionState()));
+  assert.equal((await s.load(2)).showPurpose, true);
+  await s.OP.handlePurposeContinue({}, { tab: { id: 2 } });
+  assert.ok(s.due());
+});
+
+test("计时中全部跳到站外，计时清零", async () => {
+  const s = setup([1]);
+  await s.answer(1);
+  assert.ok(s.due());
+  await s.leave(1);
+  assert.equal(s.due(), undefined);
+  assert.equal(s.session.roundActive, false);
+});
+
+test("打断没答就跳到站外：还有待答页则等待，没有则计时", async () => {
+  const s = setup([1, 2]);
+  s.tabs[3] = VIDEO;
+  await s.leave(1);
+  assert.deepEqual(s.pending(), ["2"]);
+  assert.equal(s.due(), undefined);
+  await s.leave(2);
+  assert.equal(s.session.timer.intervalKind, "again");
+  assert.ok(s.due());
+});
+
+test("无关标签页在站外跳转不影响会话和计时", async () => {
+  const s = setup([1]);
+  await s.answer(1);
+  const before = plain(s.session);
+  const due = s.due();
+  s.now += MINUTE;
+  await s.leave(9);
+  assert.deepEqual(s.session, before);
+  assert.equal(s.due(), due);
+});
+
+test("处理跳走事件时已经回到站内，保留未完成的询问", async () => {
+  const s = setup([1]);
+  await s.load(1, HOME);
+  await s.OP.handleTabLeft(1);
+  assert.deepEqual(Object.keys(s.session.purposePending), ["1"]);
+});
+
+test("往返缓存恢复：未答主页继续问并可回答，已答主页不再问", async () => {
+  const s = setup([1]);
+  s.session.interrupt = { active: false, reason: null, pending: {} };
+  await s.load(2, HOME);
+  await s.leave(2);
+  assert.equal((await s.restore(2, HOME, true)).showPurpose, true);
+  assert.equal(s.session.timer.mode, "idle");
+  assert.equal((await s.OP.handlePurposeContinue({}, { tab: { id: 2 } })).ok, true);
+  const due = s.due();
+  assert.ok(due);
+  const again = await s.restore(2, HOME, false);
+  assert.equal(again.showPurpose || again.showInterrupt, false);
+  assert.equal(s.due(), due);
+});
+
+test("往返缓存恢复：会话已清空时重新询问", async () => {
+  const s = setup([1]);
+  await s.leave(1);
+  const ready = await s.restore(1, VIDEO, false);
+  assert.equal(ready.showPurpose, true);
+  assert.equal(ready.showInterrupt, false);
+});
+
+test("往返缓存恢复：不再待答的打断不显示", async () => {
+  const s = setup([1, 2]);
+  await s.leave(2);
+  await s.answer(1);
+  assert.equal((await s.restore(2, VIDEO, false)).showInterrupt, false);
 });

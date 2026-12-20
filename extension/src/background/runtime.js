@@ -424,7 +424,9 @@ OP.handleContentReady = function (message, sender) {
       var key = String(tabId);
       var pending = ensurePendingMap(session);
       var interrupt = ensureInterrupt(session);
-      var showPurpose = site.isHome(url) || !session.roundActive || Object.prototype.hasOwnProperty.call(pending, key);
+      // 从往返缓存恢复的主页不是新的加载，只有询问窗口还开着时才继续问。
+      var homeAsks = site.isHome(url) && (message.restored !== true || message.purposeOpen === true);
+      var showPurpose = homeAsks || !session.roundActive || Object.prototype.hasOwnProperty.call(pending, key);
       var showInterrupt = Boolean(interrupt.active) || Object.prototype.hasOwnProperty.call(interrupt.pending, key);
       var timerStopped = false;
       var changed = false;
@@ -1020,11 +1022,16 @@ function dropClosedTab(session, tabId) {
   return OP.writeSession(next);
 }
 
-OP.handleTabRemoved = function (tabId) {
+// 标签页关掉或跳到站外后的收尾：移出待回答名单，再决定清空会话还是启动计时。
+function releaseTab(tabId, stillOpen) {
   return enqueue(function () {
     return OP.readSession().then(function (session) {
       return queryTabs().then(function (tabs) {
         var open = bilibiliTabs(tabs);
+        if (stillOpen && open.some(function (tab) { return tab.id === tabId; })) {
+          // 轮到处理时已经回到站内，交给 content-ready 判断。
+          return null;
+        }
         if (!open.length) {
           return clearTimerAlarm().then(function () {
             if (!sessionHasRound(session)) {
@@ -1081,6 +1088,14 @@ OP.handleTabRemoved = function (tabId) {
   }).catch(function () {
     return null;
   });
+}
+
+OP.handleTabRemoved = function (tabId) {
+  return releaseTab(tabId, false);
+};
+
+OP.handleTabLeft = function (tabId) {
+  return releaseTab(tabId, true);
 };
 
 function findRecordSlot(local, session, tabId) {

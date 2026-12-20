@@ -918,6 +918,14 @@ OP.refreshPurposeInquiry = function (purposes) {
   showError(shadow.querySelector("[data-op-error='add']"), view.addError);
 };
 
+OP.dropPurposeInquiry = function () {
+  if (!OP.isPurposeInquiryOpen()) {
+    return;
+  }
+  OP.onPurposeInquiryClosed = null;
+  closeInquiry();
+};
+
 OP.isPurposeInquiryOpen = function () {
   return Boolean(shadow && shadow.querySelector("#op-purpose-title"));
 };
@@ -1325,6 +1333,17 @@ OP.refreshInterrupt = function (options) {
     interruptView.error = "";
   }
   renderInterrupt();
+};
+
+OP.dropInterrupt = function () {
+  if (redisplayTimer) {
+    window.clearTimeout(redisplayTimer);
+    redisplayTimer = null;
+  }
+  resumePlayback = null;
+  if (OP.isInterruptOpen()) {
+    closeInterrupt();
+  }
 };
 
 OP.isInterruptOpen = function () {

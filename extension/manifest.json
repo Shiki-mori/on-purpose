@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "On Purpose",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "在哔哩哔哩上询问目的并到时打断",
   "permissions": ["storage", "alarms", "tabs", "declarativeNetRequestWithHostAccess"],
   "host_permissions": [

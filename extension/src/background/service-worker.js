@@ -16,6 +16,9 @@ chrome.runtime.onStartup.addListener(function () { OP.reconcileBlock(); });
 chrome.runtime.onInstalled.addListener(function () { OP.reconcileBlock(); });
 
 chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+  if (changeInfo.url && !OP.findSite(changeInfo.url)) {
+    OP.handleTabLeft(tabId);
+  }
   if ((changeInfo.url || changeInfo.status) &&
       (OP.findSite(tab.pendingUrl || tab.url) || tab.url === chrome.runtime.getURL(OP.BLOCK_PAGE))) {
     OP.reconcileBlock();

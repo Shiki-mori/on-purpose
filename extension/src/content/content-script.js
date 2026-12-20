@@ -48,16 +48,30 @@ function afterPurpose() {
   OP.showInterrupt(payload.interruptOptions, payload.purposeContrast);
 }
 
-function announceReady() {
-  chrome.runtime.sendMessage({
+function announceReady(restored) {
+  var message = {
     type: OP.MESSAGE.contentReady,
     url: location.href
-  }, function (response) {
+  };
+  if (restored) {
+    message.restored = true;
+    message.purposeOpen = OP.isPurposeInquiryOpen();
+  }
+  chrome.runtime.sendMessage(message, function (response) {
     if (chrome.runtime.lastError || !response || !response.ok) {
       return;
     }
     if (response.blocked) {
       return;
+    }
+    if (restored) {
+      waitingInterrupt = null;
+      if (!response.showPurpose) {
+        OP.dropPurposeInquiry();
+      }
+      if (response.showPurpose || !response.showInterrupt) {
+        OP.dropInterrupt();
+      }
     }
     if (response.snooze) {
       OP.applySnooze(response.snooze);
@@ -81,7 +95,14 @@ if (!globalThis.__opContentBound) {
   if (isHtmlDocument()) {
     onDocumentElement(function () {
       if (isHtmlDocument()) {
-        announceReady();
+        announceReady(false);
+      }
+    });
+
+    // 前进、后退可能直接恢复旧文档，脚本不会重新注入，需要重新核对该显示什么。
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) {
+        announceReady(true);
       }
     });
 
