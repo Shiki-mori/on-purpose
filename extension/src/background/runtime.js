@@ -223,6 +223,7 @@ function clearRound() {
   });
 }
 
+// 只启动计时，不清 interrupt.pending：其他标签页未回答的打断窗口还留着。
 function armTimer(session, local, kind) {
   var minutes = intervalMinutes(local, kind);
   var now = Date.now();
@@ -233,7 +234,6 @@ function armTimer(session, local, kind) {
   var interrupt = ensureInterrupt(session);
   interrupt.active = false;
   interrupt.reason = null;
-  interrupt.pending = {};
   return { when: dueAt(now, minutes) };
 }
 
@@ -425,7 +425,7 @@ OP.handleContentReady = function (message, sender) {
       var pending = ensurePendingMap(session);
       var interrupt = ensureInterrupt(session);
       var showPurpose = site.isHome(url) || !session.roundActive || Object.prototype.hasOwnProperty.call(pending, key);
-      var showInterrupt = Boolean(interrupt.active);
+      var showInterrupt = Boolean(interrupt.active) || Object.prototype.hasOwnProperty.call(interrupt.pending, key);
       var timerStopped = false;
       var changed = false;
       if (showPurpose) {
@@ -1085,7 +1085,7 @@ OP.handleTabRemoved = function (tabId) {
 
 function findRecordSlot(local, session, tabId) {
   var interrupt = ensureInterrupt(session);
-  if (!interrupt.active || !Object.prototype.hasOwnProperty.call(interrupt.pending, String(tabId))) {
+  if (!Object.prototype.hasOwnProperty.call(interrupt.pending, String(tabId))) {
     return null;
   }
   return interrupt;
@@ -1133,16 +1133,20 @@ OP.handleInterruptSelect = function (message, sender) {
 function saveInterruptAnswer(next, session, record, tabId) {
   next.records.push(record);
   return OP.writeLocal(next).then(function () {
-    delete ensureInterrupt(session).pending[String(tabId)];
-    var pendingLeft = !mapEmpty(session.interrupt.pending);
-    var saved = pendingLeft ? writeSessionOrRollback(next, session, record) : queryTabs().then(function (tabs) {
+    // 第一次回答就结束「无人回答」的状态并开始计时；之后的回答只移出 pending，不重设计时。
+    var interrupt = ensureInterrupt(session);
+    delete interrupt.pending[String(tabId)];
+    interrupt.active = false;
+    interrupt.reason = null;
+    var keepTimer = ensureTimer(session).mode === "running" ||
+      !mapEmpty(ensurePendingMap(session)) || snoozeIsActive(next);
+    var saved = keepTimer ? writeSessionOrRollback(next, session, record) : queryTabs().catch(function () {
+      return rollbackRecord(next, record);
+    }).then(function (tabs) {
       if (!bilibiliTabs(tabs).length) {
         return clearRound().catch(function () {
           return rollbackRecord(next, record);
         });
-      }
-      if (snoozeIsActive(next)) {
-        return writeSessionOrRollback(next, session, record);
       }
       var plan = armTimer(session, next, "again");
       return writeSessionOrRollback(next, session, record).then(function () {

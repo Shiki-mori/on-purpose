@@ -1278,17 +1278,17 @@ OP.showInterrupt = function (options, contrast) {
     window.clearTimeout(redisplayTimer);
     redisplayTimer = null;
   }
+  if (OP.isInterruptOpen()) {
+    // 上一轮的窗口还没回答：保持原样，不清掉选中项和正在写的备注。
+    pinHost();
+    return Promise.resolve();
+  }
   interruptView.options = sortedOptions(options);
   interruptView.contrast = contrast || null;
   interruptView.selectedId = null;
   interruptView.note = "";
   interruptView.error = "";
   if (OP.isPurposeInquiryOpen()) {
-    return Promise.resolve();
-  }
-  if (shadow && shadow.querySelector("#op-interrupt-title")) {
-    renderInterrupt();
-    pinHost();
     return Promise.resolve();
   }
   if (interruptMounting) {

@@ -223,12 +223,13 @@ test("目的「继续」立即写入无备注记录，用首次间隔开始计�
   assert.deepEqual(s.removed, []);
 });
 
-test("打断「继续」只完成当前页，全部完成后用再次间隔，不触发概率关闭", async () => {
+test("打断「继续」只完成当前页，第一次回答即用再次间隔，不触发概率关闭", async () => {
   const s = setup();
   s.interrupt("娱乐");
   assert.equal((await s.OP.handleInterruptContinue({ tabId: 20 }, sender)).ok, true);
   assert.deepEqual(Object.keys(s.session.interrupt.pending), ["20"]);
-  assert.equal(s.session.timer.mode, "idle");
+  assert.equal(s.session.timer.mode, "running");
+  assert.equal(s.session.timer.intervalKind, "again");
   assert.equal((await s.OP.handleInterruptContinue({}, { tab: { id: 20 } })).ok, true);
   assert.equal(s.session.timer.intervalKind, "again");
   const record = s.local.records.at(-1);
