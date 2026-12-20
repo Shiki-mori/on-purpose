@@ -16,7 +16,6 @@ OP.PRESET_SNOOZE_MINUTES = [10, 30];
 OP.DEFAULT_SNOOZE_INPUT_MINUTES = 10;
 OP.REDISPLAY_MS = 5000;
 OP.INTERRUPT_WAIT_MS = 10000;
-OP.PURPOSE_SKIP_WAIT_MS = 10000;
 OP.ENTERTAINMENT_CLOSE_PROBABILITY = 0.6;
 OP.DRAG_THRESHOLD_PX = 4;
 OP.BUTTON_MARGIN_PX = 24;
@@ -41,7 +40,6 @@ OP.MESSAGE = {
   purposeAdd: "purpose-add",
   purposeCommit: "purpose-commit",
   purposeSelect: "purpose-select",
-  purposeSkip: "purpose-skip",
   purposeContinue: "purpose-continue",
   purposeUpdate: "purpose-update",
   purposeDelete: "purpose-delete",
@@ -89,7 +87,6 @@ OP.COPY = {
   hideChoices: "たたむ",
   closeTabButton: "とじる",
   continueButton: "つづける",
-  skipButton: "とばす",
   firstIntervalLabel: "首次打断间隔（分钟）",
   againIntervalLabel: "再次打断间隔（分钟）",
   viewLogs: "查看日志",

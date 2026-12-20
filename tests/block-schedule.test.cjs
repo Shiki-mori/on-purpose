@@ -147,10 +147,10 @@ test("禁用切换所有匹配页，保留其他站、待离站导航及本地�
   assert.equal(s.alarms[s.OP.ALARM_BLOCK_BOUNDARY].scheduledTime, Date.parse("2026-10-28T08:00:00+08:00"));
 });
 
-test("消息入口拦截目的、跳过、打断与暂停；不产生记录，不信任消息中的 tabId", async () => {
+test("消息入口拦截目的、打断与暂停；不产生记录，不信任消息中的 tabId", async () => {
   const s = setup();
   const sender = { url: "https://www.bilibili.com/", tab: { id: 1, url: "https://www.bilibili.com/" } };
-  for (const type of ["content-ready", "purpose-select", "purpose-commit", "purpose-continue", "purpose-skip", "interrupt-commit", "interrupt-continue", "interrupt-close-tab", "snooze-set"]) {
+  for (const type of ["content-ready", "purpose-select", "purpose-commit", "purpose-continue", "interrupt-commit", "interrupt-continue", "interrupt-close-tab", "snooze-set"]) {
     s.tabs = [{ id: 1, url: sender.url }, { id: 2, url: "https://example.com/" }];
     const response = await s.send({ type, url: sender.url, tabId: 2, minutes: 30 }, sender);
     assert.equal(response.blocked, true);

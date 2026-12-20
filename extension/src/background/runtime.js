@@ -612,38 +612,6 @@ OP.handlePurposeContinue = function (message, sender) {
   });
 };
 
-OP.handlePurposeSkip = function (message, sender) {
-  return enqueue(function () {
-    var tabId = tabIdFrom(sender);
-    if (tabId === null) {
-      return fail();
-    }
-    return OP.ensureLocalState().then(function (local) {
-      var next = cloneState(local);
-      if (!Array.isArray(next.records)) {
-        return fail();
-      }
-      return loadSession().then(function (session) {
-        var record = {
-          id: crypto.randomUUID(),
-          at: Date.now(),
-          source: "purpose",
-          kind: "skip",
-          purposeId: null,
-          optionId: null,
-          optionName: "",
-          note: ""
-        };
-        return appendRecord(next, record, session, tabId).then(function () {
-          return { ok: true, recordId: record.id };
-        });
-      });
-    });
-  }).catch(function () {
-    return fail();
-  });
-};
-
 function savePurposes(next) {
   var purposes = copyList(next.purposes);
   return OP.writeLocal(next).then(function () {
@@ -1575,9 +1543,6 @@ handlers[OP.MESSAGE.purposeSelect] = function (message, sender) {
 };
 handlers[OP.MESSAGE.purposeContinue] = function (message, sender) {
   return OP.handlePurposeContinue(message, sender);
-};
-handlers[OP.MESSAGE.purposeSkip] = function (message, sender) {
-  return OP.handlePurposeSkip(message, sender);
 };
 handlers[OP.MESSAGE.purposeUpdate] = function (message) {
   return OP.handlePurposeUpdate(message);

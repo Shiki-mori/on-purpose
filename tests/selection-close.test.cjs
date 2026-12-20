@@ -257,3 +257,13 @@ test("「继续」保存失败或无 pending 时不留记录、不改会话", as
   assert.equal((await s.OP.handlePurposeContinue({}, {})).ok, false);
   assert.deepEqual(s.local.records, before);
 });
+
+test("目的询问不再提供跳过，旧的「跳过」记录仍正常显示", () => {
+  const s = setup();
+  assert.equal(s.OP.MESSAGE.purposeSkip, undefined);
+  assert.equal(s.OP.handlePurposeSkip, undefined);
+  s.interrupt("跳过");
+  const record = s.local.records[0];
+  assert.equal(s.OP.choiceLabel(s.local, record), "跳过");
+  assert.equal(s.OP.purposeContrast(s.local, record).name, "跳过");
+});

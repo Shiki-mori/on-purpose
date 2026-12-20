@@ -14,11 +14,9 @@ var view = {
   note: "",
   commitError: "",
   addError: "",
-  skipError: "",
-  expanded: false,
-  skipReadyAt: 0
+  actionError: "",
+  expanded: false
 };
-var skipTimer = null;
 
 function readName(raw) {
   if (typeof raw !== "string") {
@@ -312,7 +310,7 @@ function dialogStyle() {
     "  min-height: 64px;",
     "  resize: vertical;",
     "}",
-    ".confirm, .add button, .skip {",
+    ".confirm, .add button {",
     "  margin-top: 8px;",
     "  padding: 8px 12px;",
     "  background: var(--op-accent);",
@@ -333,15 +331,6 @@ function dialogStyle() {
     ".add-row { display: flex; gap: 8px; }",
     ".add-row input { flex: 1; min-width: 0; }",
     ".add-row button { flex-shrink: 0; margin-top: 0; }",
-    ".skip-wait { margin: 8px 0 0; }",
-    ".skip {",
-    "  display: block;",
-    "  width: 100%;",
-    "  margin-top: 16px;",
-    "  background: transparent;",
-    "  color: var(--op-text);",
-    "  border-color: var(--op-line);",
-    "}",
     ".wait-hint {",
     "  margin: 0 0 8px;",
     "  color: var(--op-muted);",
@@ -510,8 +499,8 @@ function renderPurposeItems(list, purposes, draft, selected) {
       busy = true;
       send(OP.MESSAGE.purposeSelect, { purposeId: purpose.id }).then(function (response) {
         busy = false;
-        view.skipError = response.ok ? "" : response.error || OP.COPY.saveFailed;
-        showError(shadow && shadow.querySelector("[data-op-error='skip']"), view.skipError);
+        view.actionError = response.ok ? "" : response.error || OP.COPY.saveFailed;
+        showError(shadow && shadow.querySelector("[data-op-error='purpose']"), view.actionError);
         if (!response.ok || response.closed) {
           return;
         }
@@ -666,21 +655,10 @@ function mountHost() {
   choices.appendChild(form);
   dialog.appendChild(choices);
 
-  var skip = element("button", "skip", OP.COPY.skipButton);
-  skip.lang = "ja";
-  skip.type = "button";
-  skip.setAttribute("data-op-action", "skip");
-  skip.addEventListener("click", skipPurpose);
-  var skipWait = element("p", "wait-hint skip-wait");
-  skipWait.setAttribute("data-op-skip-wait", "1");
-  skipWait.setAttribute("aria-live", "polite");
-  skipWait.hidden = true;
-  var skipError = element("p", "error");
-  skipError.hidden = true;
-  skipError.setAttribute("data-op-error", "skip");
-  dialog.appendChild(skip);
-  dialog.appendChild(skipWait);
-  dialog.appendChild(skipError);
+  var actionError = element("p", "error");
+  actionError.hidden = true;
+  actionError.setAttribute("data-op-error", "purpose");
+  dialog.appendChild(actionError);
   overlay.appendChild(dialog);
   shadow.appendChild(overlay);
 
@@ -764,73 +742,16 @@ function addPurpose() {
   });
 }
 
-function skipWaiting() {
-  return Date.now() < view.skipReadyAt;
-}
-
-function stopSkipTimer() {
-  if (skipTimer) {
-    window.clearInterval(skipTimer);
-    skipTimer = null;
-  }
-}
-
-function renderSkipWait() {
-  var skip = shadow && shadow.querySelector("[data-op-action='skip']");
-  var hint = shadow && shadow.querySelector("[data-op-skip-wait]");
-  if (!skip || !hint) {
-    return;
-  }
-  var left = Math.ceil((view.skipReadyAt - Date.now()) / 1000);
-  skip.disabled = left > 0;
-  if (left > 0) {
-    hint.textContent = String(left);
-    hint.hidden = false;
-  } else {
-    hint.textContent = "";
-    hint.hidden = true;
-  }
-}
-
-function tickSkipWait() {
-  if (!OP.isPurposeInquiryOpen()) {
-    stopSkipTimer();
-    return;
-  }
-  renderSkipWait();
-  if (!skipWaiting()) {
-    stopSkipTimer();
-  }
-}
-
-function startSkipWait() {
-  stopSkipTimer();
-  view.skipReadyAt = Date.now() + OP.PURPOSE_SKIP_WAIT_MS;
-  skipTimer = window.setInterval(tickSkipWait, 1000);
-  renderSkipWait();
-}
-
-function skipPurpose() {
-  if (skipWaiting()) {
-    return;
-  }
-  answerPurpose(OP.MESSAGE.purposeSkip);
-}
-
 function continuePurpose() {
-  answerPurpose(OP.MESSAGE.purposeContinue);
-}
-
-function answerPurpose(type) {
   if (busy) {
     return;
   }
   busy = true;
-  send(type).then(function (response) {
+  send(OP.MESSAGE.purposeContinue).then(function (response) {
     busy = false;
     if (!response.ok) {
-      view.skipError = response.error || OP.COPY.saveFailed;
-      showError(shadow && shadow.querySelector("[data-op-error='skip']"), view.skipError);
+      view.actionError = response.error || OP.COPY.saveFailed;
+      showError(shadow && shadow.querySelector("[data-op-error='purpose']"), view.actionError);
       return;
     }
     closeInquiry();
@@ -838,7 +759,6 @@ function answerPurpose(type) {
 }
 
 function closeInquiry() {
-  stopSkipTimer();
   if (keepOnTop) {
     keepOnTop.disconnect();
     keepOnTop = null;
@@ -855,7 +775,7 @@ function closeInquiry() {
   view.note = "";
   view.commitError = "";
   view.addError = "";
-  view.skipError = "";
+  view.actionError = "";
   view.expanded = false;
   var notify = OP.onPurposeInquiryClosed;
   OP.onPurposeInquiryClosed = null;
@@ -891,7 +811,6 @@ OP.showPurposeInquiry = function (purposes) {
   return exitFullscreen().then(function () {
     if (!shadow || !shadow.querySelector("#op-purpose-title")) {
       mountHost();
-      startSkipWait();
       renderList();
       focusFirst();
       return;
@@ -1033,9 +952,6 @@ document.addEventListener("visibilitychange", function () {
   }
   if (waitTimer) {
     tickWait();
-  }
-  if (skipTimer) {
-    tickSkipWait();
   }
 });
 
